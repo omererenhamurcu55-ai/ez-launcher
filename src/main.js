@@ -23,6 +23,11 @@ const backup = require('./backup');
 const diagnostics = require('./diagnostics');
 const tools = require('./tools');
 const serverping = require('./serverping');
+const companion = require('./companion');
+const galleryModule = require('./gallery');
+const session = require('./session');
+const { TunnelBridge } = require('./tunnel');
+const { LanWatcher } = require('./lanwatch');
 const APP_VERSION = require('../package.json').version;
 const OFFICIAL_UPDATE_URL = 'https://krezvilo.com.tr/launcher/latest.json';
 // electron-builder defines this only for the portable build. An installed copy
@@ -438,11 +443,32 @@ function sendToRenderer(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+// ---------- 3.2: İkinci Ekran, P2P paylaşım, anı galerisi, oturum raporu ----------
+const companionHub = companion.createHub({
+  userData: app.getPath('userData'),
+  onState: (state) => sendToRenderer('companion:update', state),
+  onStatus: (status) => sendToRenderer('companion:status', status),
+});
+
+const galleryStore = galleryModule.createGallery({
+  userData: app.getPath('userData'),
+  getConfig: () => loadConfig(),
+  getSessions: () => session.listSessions(app.getPath('userData')),
+  getDefaultGameDir: () => path.join(os.homedir(), 'AppData', 'Roaming', '.minecraft'),
+});
+
+const tunnelBridge = new TunnelBridge();
+const lanWatcher = new LanWatcher({
+  onDetected: (info) => sendToRenderer('lan:detected', info),
+  onReset: () => sendToRenderer('lan:reset', {}),
+});
+
 app.setAppUserModelId('com.erenzeka.launcher');
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
+  companionHub.start().catch((err) => console.error('Companion server error:', err));
 
   const config = loadConfig();
   if (config.updateUrl && config.autoUpdateCheck) {
@@ -463,6 +489,12 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  try { companionHub.stop(); } catch { /* yok say */ }
+  try { tunnelBridge.stopAll(); } catch { /* yok say */ }
+  try { lanWatcher.stop(false); } catch { /* yok say */ }
 });
 
 // ---------- IPC: Config & pencere ----------
@@ -1382,9 +1414,84 @@ ipcMain.handle('update:apply', async (_event, { path: newFile }) => {
 
 ipcMain.handle('stats:get', () => loadConfig().stats);
 
+// ---------- IPC: İkinci Ekran (Companion) ----------
+ipcMain.handle('companion:status', () => companionHub.getStatus());
+ipcMain.handle('companion:state', () => companionHub.getState());
+ipcMain.handle('companion:notes:get', () => companionHub.getNotes());
+ipcMain.handle('companion:notes:save', (_event, notes) => companionHub.saveNotes(notes));
+
+// ---------- IPC: Anı Galerisi / Dünya Zaman Çizelgesi ----------
+ipcMain.handle('gallery:list', () => galleryStore.list());
+ipcMain.handle('gallery:thumb', (_event, payload) => galleryStore.thumb(payload || {}));
+ipcMain.handle('gallery:read', (_event, payload) => galleryStore.read(payload || {}));
+ipcMain.handle('gallery:saveNote', (_event, payload) => galleryStore.saveNote(payload || {}));
+ipcMain.handle('gallery:delete', (_event, payload) => galleryStore.remove(payload || {}));
+ipcMain.handle('gallery:open', async (_event, { id } = {}) => {
+  try {
+    const file = galleryStore.getPath(id);
+    if (!file) return { ok: false, error: 'notFound' };
+    const err = await shell.openPath(file);
+    return err ? { ok: false, error: err } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// ---------- IPC: Oyun Sonu Raporu geçmişi ----------
+ipcMain.handle('sessions:list', () => ({ ok: true, sessions: session.listSessions(app.getPath('userData')) }));
+
+// ---------- IPC: LAN portu ve P2P tünel köprüsü ----------
+ipcMain.handle('lan:get', () => lanWatcher.getStatus());
+
+ipcMain.handle('tunnel:host-connect', (event, payload) => {
+  try { return tunnelBridge.hostConnect(event.sender, payload || {}); }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('tunnel:host-send', (_event, payload) => {
+  try { return tunnelBridge.hostSend(payload || {}); } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('tunnel:host-close', (_event, payload) => {
+  try { return tunnelBridge.hostClose(payload && typeof payload === 'object' ? payload.id : payload); }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('tunnel:join-start', (event) => tunnelBridge.joinStart(event.sender));
+ipcMain.handle('tunnel:join-send', (_event, payload) => {
+  try { return tunnelBridge.joinSend(payload || {}); } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('tunnel:join-close', (_event, payload) => {
+  try { return tunnelBridge.joinClose(payload && typeof payload === 'object' ? payload.id : payload); }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('tunnel:join-stop', () => tunnelBridge.joinStop());
+
+// ---------- IPC: Tam ekran (Konsol Modu) ----------
+ipcMain.handle('window:setFullScreen', (event, flag) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return { ok: false };
+  win.setFullScreen(!!flag);
+  return { ok: true, fullScreen: win.isFullScreen() };
+});
+ipcMain.handle('window:isFullScreen', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return { ok: true, fullScreen: !!(win && win.isFullScreen()) };
+});
+
 // ---------- Yardımcılar ----------
+function versionAtLeast(version, major, minor) {
+  const parts = String(version || '').split(/[.-]/).map((n) => parseInt(n, 10) || 0);
+  return parts[0] > major || (parts[0] === major && parts[1] >= minor);
+}
+
 function buildQuickPlay(server, version) {
-  if (!server || !server.host) return null;
+  if (!server || typeof server !== 'object') return null;
+  // Tek oyunculu dünyayı doğrudan açma (yalnızca Minecraft 1.20+ quickPlay destekler).
+  if (server.type === 'singleplayer') {
+    if (!versionAtLeast(version, 1, 20)) return null;
+    const folder = String(server.identifier || '').trim();
+    if (!folder || folder.length > 128 || folder === '.' || folder === '..' || /[\\/:*?"<>|]/.test(folder)) return null;
+    return { type: 'singleplayer', identifier: folder };
+  }
+  if (!server.host) return null;
   const host = String(server.host).trim();
   if (!host) return null;
   const port = parseInt(server.port, 10) || 25565;
@@ -1563,11 +1670,12 @@ ipcMain.handle('game:launch', async (event, incomingConfig) => {
     // 5) Minecraft'ı indir ve başlat
     const quickPlay = buildQuickPlay(quickPlayInput, config.version);
     if (quickPlay) {
-      const target = quickPlayInput.name || quickPlayInput.host;
+      const target = quickPlayInput.name || quickPlayInput.identifier || quickPlayInput.host;
       sendLog(`[Launcher] Hızlı katıl: ${target}`);
     }
 
     let startedProcess = null;
+    let sessionTracker = null;
     const child = await launchMinecraft({
       authorization,
       accountLabel,
@@ -1587,12 +1695,25 @@ ipcMain.handle('game:launch', async (event, incomingConfig) => {
         launchState.running = true;
         launchState.process = proc;
         launchState.startedAt = Date.now();
+        send('lan:reset', {});
+        lanWatcher.start(path.join(config.gameDir, 'logs', 'latest.log'));
+        sessionTracker = session.createTracker({
+          gameDir: config.gameDir,
+          userData: app.getPath('userData'),
+        });
+        sessionTracker.start({
+          pid: proc.pid,
+          version: config.version,
+          modLoader: config.modLoader,
+          username: isMicrosoft ? (config.microsoftAccount?.name || config.username) : config.username,
+        });
         send('launch:started', { pid: proc.pid });
       },
       onExit: (code) => {
         launchState.running = false;
         launchState.launching = false;
         launchState.process = null;
+        lanWatcher.stop(true);
 
         const current = loadConfig();
         const startedAt = launchState.startedAt || Date.now();
@@ -1607,12 +1728,25 @@ ipcMain.handle('game:launch', async (event, incomingConfig) => {
         send('stats:updated', current.stats);
         sendLog(`[Launcher] Oyun süresi: ${formatPlaytime(duration)}`);
 
-        if (launchState.minimizedOnLaunch && mainWindow) {
-          launchState.minimizedOnLaunch = false;
-          if (mainWindow.isMinimized()) mainWindow.restore();
-          mainWindow.show();
-        }
-        send('launch:exit', { code, stats: current.stats });
+        const tracker = sessionTracker;
+        sessionTracker = null;
+        (async () => {
+          let report = null;
+          if (tracker) {
+            try {
+              await new Promise((resolve) => setTimeout(resolve, 300)); // günlük dosyasının yazılmasını bekle
+              report = await tracker.finish({ exitCode: code });
+            } catch (err) {
+              sendLog(`[Rapor] Oturum raporu oluşturulamadı: ${err.message}`);
+            }
+          }
+          if (launchState.minimizedOnLaunch && mainWindow) {
+            launchState.minimizedOnLaunch = false;
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+          }
+          send('launch:exit', { code, stats: current.stats, session: report });
+        })();
       },
     });
 
@@ -1653,6 +1787,7 @@ ipcMain.handle('game:launch', async (event, incomingConfig) => {
     launchState.running = false;
     launchState.process = null;
     launchState.startedAt = null;
+    try { lanWatcher.stop(false); } catch { /* yok say */ }
     const message = err && err.message ? err.message : String(err);
     sendLog(`[HATA] ${message}`);
     sendProgress({ stage: 'error', message: message.split('\n')[0], percent: null });

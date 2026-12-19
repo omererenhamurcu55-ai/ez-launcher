@@ -18,6 +18,14 @@ routes = [
 binding = "RELEASES"
 bucket_name = "eren-zeka-launcher-releases"
 
+[[durable_objects.bindings]]
+name = "TUNNEL_ROOMS"
+class_name = "TunnelRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TunnelRoom"]
+
 [assets]
 directory = "./public"
 binding = "ASSETS"

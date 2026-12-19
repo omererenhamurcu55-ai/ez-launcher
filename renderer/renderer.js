@@ -883,7 +883,7 @@ async function refreshVersions() {
 
 // ---------- Launch flow ----------
 async function handlePlay(quickServer = null) {
-  if (state.launching || state.running) return;
+  if (state.launching || state.running) return false;
 
   readUIToConfig();
   if (isMicrosoftMode()) {
@@ -894,12 +894,12 @@ async function handlePlay(quickServer = null) {
         body: t('accountRequiredBody'),
         kind: 'info',
       });
-      return;
+      return false;
     }
   } else if (!validateUsername()) {
     showToast(t('usernameCheck'), 'error');
     $('username-input').focus();
-    return;
+    return false;
   }
 
   state.launching = true;
@@ -911,7 +911,7 @@ async function handlePlay(quickServer = null) {
   if (!hasBridge()) {
     state.launching = false;
     showModal({ title: t('electronRequired'), body: t('electronRequiredBody'), kind: 'info' });
-    return;
+    return false;
   }
 
   setPlayState('launching');
@@ -921,14 +921,14 @@ async function handlePlay(quickServer = null) {
 
   try {
     const payload = { ...state.config };
-    if (quickServer && quickServer.host) payload.quickPlay = quickServer;
+    if (quickServer) payload.quickPlay = quickServer;
     const result = await window.launcher.launch(payload);
     if (result && result.ok) {
       state.launching = false;
       if (state.exitedEarly) {
         state.running = false;
         setPlayState('ready', t('playClosed'));
-        return;
+        return false;
       }
       state.running = true;
       setPlayState('running');
@@ -957,6 +957,7 @@ async function handlePlay(quickServer = null) {
       panel.classList.add('done', 'success', 'running');
       setProgress(t('launcherDone', { v: result.version || state.config.version }), 100);
       showToast(t('launcherStarted'), 'success');
+      return true;
     } else {
       state.launching = false;
       state.running = false;
@@ -967,6 +968,7 @@ async function handlePlay(quickServer = null) {
       setProgress(t('launchFailed'), 100);
       setPlayState('error', t('playFailed'));
       showModal({ title: t('launchFailed'), body: msg, kind: 'error' });
+      return false;
     }
   } catch (err) {
     console.error(err);
@@ -979,6 +981,7 @@ async function handlePlay(quickServer = null) {
     setProgress(t('launchFailed'), 100);
     setPlayState('error', t('playFailed'));
     showModal({ title: t('unexpectedError'), body: msg, kind: 'error' });
+    return false;
   }
 }
 
@@ -1000,6 +1003,9 @@ function initLaunchEvents() {
   });
 
   window.launcher.onLaunchExit((data) => {
+    if (window.launcherFeatures && typeof window.launcherFeatures.onLaunchExit === 'function') {
+      try { window.launcherFeatures.onLaunchExit(data || {}); } catch (err) { console.error('Session report error:', err); }
+    }
     const code = data && typeof data.code === 'number' ? data.code : 0;
     state.exitedEarly = true;
     state.launching = false;
@@ -1360,6 +1366,9 @@ async function boot() {
   }
   if (window.launcherTools && typeof window.launcherTools.init === 'function') {
     await window.launcherTools.init(state.config);
+  }
+  if (window.launcherFeatures && typeof window.launcherFeatures.init === 'function') {
+    await window.launcherFeatures.init(state.config);
   }
 
   applyConfigToUI();

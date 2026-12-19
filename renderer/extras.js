@@ -962,6 +962,9 @@
       refreshUpdateMode();
       if (hasBridge()) loadDiagnostics(true).catch(() => {});
     }
+    if (window.launcherFeatures && typeof window.launcherFeatures.onPage === 'function') {
+      try { window.launcherFeatures.onPage(page); } catch (err) { console.error('Feature page hook failed:', err); }
+    }
   }
 
   window.launcherExtras = {

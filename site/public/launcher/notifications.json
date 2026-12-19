@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "release-3-2-0",
+      "title": "EZ LAUNCHER 3.2.0 yayında",
+      "body": "Yeni: İkinci Ekran (WebSocket Companion), arkadaş dünyası P2P paylaşımı, Anı Galerisi zaman çizelgesi, tam ekran Konsol Modu ve Oyun Sonu Raporu.",
+      "date": "2026-12-19",
+      "kind": "update"
+    },
+    {
       "id": "release-3-1-0",
       "title": "EZ LAUNCHER 3.1.0 yayında",
       "body": "Yeni: ekran görüntüsü galerisi, günlük ve çökme analizi, Modrinth mod güncellemeleri, mod paketi içe aktarma, otomatik yedek yöneticisi ve performans profilleri.",

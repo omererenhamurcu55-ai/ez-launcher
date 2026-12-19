@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com https://mc-heads.net https://cdn.modrinth.com; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss://krezvilo.com.tr https://krezvilo.com.tr; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com https://mc-heads.net https://cdn.modrinth.com; script-src 'self';" />
   <title>EZ LAUNCHER</title>
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="features.css" />
   <link rel="stylesheet" href="" id="theme-overlay" />
 </head>
 <body>
@@ -15,8 +16,11 @@
     <header class="titlebar">
       <div class="titlebar-drag">
         <span class="brand-mark" aria-hidden="true">EZ</span>
-        <span class="brand-name">EZ LAUNCHER</span><span class="version-tag">v3.0.0</span>
+        <span class="brand-name">EZ LAUNCHER</span><span class="version-tag">v3.2.0</span>
       </div>
+      <button class="win-btn" id="btn-console-mode" aria-label="Konsol Modu" title="Konsol Modu (F10)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M5 12h2M16 11.5h.01M19 11.5h.01M17.5 14h.01"/></svg>
+      </button>
       <button class="win-btn bell-btn" id="btn-notifications" aria-label="Bildirimler" title="Bildirimler">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
         <span class="bell-dot" id="bell-dot" hidden></span>
@@ -93,7 +97,19 @@
             <span class="nav-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-4 4-2-2-7 7"/></svg>
             </span>
-            <span class="nav-label" data-tools-label="navGallery">Galeri</span>
+            <span class="nav-label" data-tools-label="navGallery">Anı Galerisi</span>
+          </button>
+          <button class="nav-item" data-page="companion">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="19" height="13" rx="1"/><path d="M8 21h8M12 17v4M7 11h3M8.5 9.5v3M15 10h.01M17.5 12h.01"/></svg>
+            </span>
+            <span class="nav-label" data-feat-label="navCompanion">İkinci Ekran</span>
+          </button>
+          <button class="nav-item" data-page="share">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>
+            </span>
+            <span class="nav-label" data-feat-label="navShare">Dünyayı Paylaş</span>
           </button>
           <button class="nav-item" data-page="logs">
             <span class="nav-icon">
@@ -440,24 +456,206 @@
           <div class="pack-list" id="shaderpack-list"></div>
         </section>
 
-        <!-- GALLERY PAGE -->
+        <!-- GALLERY PAGE (Anı Galerisi / Dünya Zaman Çizelgesi) -->
         <section class="page" id="page-gallery">
           <div class="page-header">
             <div>
-              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-tools-label="galleryEyebrow"></span></p>
-              <h2 class="page-title" data-tools-label="galleryTitle"></h2>
-              <p class="page-sub" data-tools-label="gallerySub"></p>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-feat-label="galleryEyebrow">EKRAN GÖRÜNTÜLERİ</span></p>
+              <h2 class="page-title" data-feat-label="galleryTitle">Anı Galerisi</h2>
+              <p class="page-sub" data-feat-label="gallerySub">Profil ve sürümlere göre zaman çizelgesi; not ve etiket ekle.</p>
             </div>
             <div class="header-actions">
-              <button class="btn-secondary" id="btn-gallery-folder" data-tools-label="openFolder"></button>
-              <button class="btn-secondary" id="btn-gallery-refresh" data-tools-label="refresh"></button>
+              <button class="btn-secondary" id="btn-gallery-folder" data-feat-label="openFolder">Klasörü aç</button>
+              <button class="btn-secondary" id="btn-gallery-refresh" data-feat-label="refresh">Yenile</button>
             </div>
           </div>
-          <div class="list-head">
-            <h3 data-tools-label="galleryShots"></h3>
-            <span class="count-badge" id="gallery-count">0</span>
+          <div class="gallery-toolbar">
+            <div class="gallery-filters" id="gallery-filters"></div>
+            <div class="gallery-summary">
+              <span class="count-badge" id="gallery-count">0</span>
+              <span class="gallery-summary-text" id="gallery-summary"></span>
+            </div>
           </div>
-          <div class="screenshot-grid" id="screenshot-grid"></div>
+          <div class="gallery-timeline" id="gallery-timeline">
+            <div class="empty-state" id="gallery-empty" data-feat-label="galleryEmpty">Henüz ekran görüntüsü yok. Oyun içinde F2 ile fotoğraf çek.</div>
+          </div>
+        </section>
+
+        <!-- COMPANION PAGE (İkinci Ekran) -->
+        <section class="page" id="page-companion">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-feat-label="companionEyebrow">İKİNCİ EKRAN</span></p>
+              <h2 class="page-title" data-feat-label="companionTitle">İkinci Ekran</h2>
+              <p class="page-sub" data-feat-label="companionSub">Companion modunun gönderdiği canlı oyun verileri ve hızlı notlar.</p>
+            </div>
+          </div>
+          <div class="companion-statusbar" id="companion-statusbar">
+            <span class="companion-dot" id="companion-dot"></span>
+            <span class="companion-status-text" id="companion-status-text">Sunucu başlatılıyor...</span>
+            <code class="companion-address" id="companion-address">ws://127.0.0.1:26780</code>
+            <button class="btn-small" id="btn-companion-copy" data-feat-label="copyAddress">Adresi kopyala</button>
+            <span class="companion-updated" id="companion-updated"></span>
+          </div>
+          <div class="companion-layout">
+            <div class="companion-live">
+              <div class="panel-card companion-player-card">
+                <div class="panel-card-head">
+                  <h3 data-feat-label="companionPlayer">Oyuncu</h3>
+                  <span class="companion-player-name" id="comp-player-name">—</span>
+                </div>
+                <div class="comp-coords">
+                  <div><span class="comp-axis">X</span><strong id="comp-x">—</strong></div>
+                  <div><span class="comp-axis">Y</span><strong id="comp-y">—</strong></div>
+                  <div><span class="comp-axis">Z</span><strong id="comp-z">—</strong></div>
+                </div>
+                <div class="comp-bars">
+                  <div class="comp-bar-row">
+                    <span class="comp-bar-label" data-feat-label="companionHealth">Can</span>
+                    <div class="comp-bar"><i class="comp-bar-fill health" id="comp-health-fill"></i></div>
+                    <strong id="comp-health">—</strong>
+                  </div>
+                  <div class="comp-bar-row">
+                    <span class="comp-bar-label" data-feat-label="companionFood">Açlık</span>
+                    <div class="comp-bar"><i class="comp-bar-fill food" id="comp-food-fill"></i></div>
+                    <strong id="comp-food">—</strong>
+                  </div>
+                </div>
+                <div class="comp-mini">
+                  <div><span data-feat-label="companionDimension">Boyut</span><strong id="comp-dimension">—</strong></div>
+                  <div><span data-feat-label="companionDeaths">Ölüm</span><strong id="comp-deaths">—</strong></div>
+                </div>
+              </div>
+              <div class="companion-side-grid">
+                <div class="panel-card">
+                  <p class="mini-label" data-feat-label="companionWorld">Aktif dünya</p>
+                  <p class="comp-big" id="comp-world">—</p>
+                  <p class="comp-sub" id="comp-world-day"></p>
+                </div>
+                <div class="panel-card comp-perf-card">
+                  <div><p class="mini-label">TPS</p><p class="comp-big" id="comp-tps">—</p></div>
+                  <div><p class="mini-label">FPS</p><p class="comp-big" id="comp-fps">—</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="panel-card companion-notes-card">
+              <div class="panel-card-head">
+                <h3 data-feat-label="companionNotes">Notlar & Yapılacaklar</h3>
+                <span class="count-badge" id="comp-notes-count">0</span>
+              </div>
+              <form class="input-row comp-note-form" id="comp-note-form">
+                <input class="input" id="comp-note-input" maxlength="500" autocomplete="off" data-feat-ph="companionNotePlaceholder" placeholder="Yeni not veya yapılacak ekle..." />
+                <button class="btn-primary" type="submit" data-feat-label="add">Ekle</button>
+              </form>
+              <div class="comp-notes-list" id="comp-notes-list"></div>
+              <p class="field-hint" data-feat-label="companionNotesHint">Notlar bu bilgisayarda yerel olarak saklanır.</p>
+            </div>
+          </div>
+          <details class="panel-card companion-help">
+            <summary data-feat-label="companionHelpTitle">Companion modu nasıl bağlanır?</summary>
+            <p class="field-hint" data-feat-label="companionHelpBody">Companion modu yukarıdaki WebSocket adresine JSON gönderir. Örnek mesaj:</p>
+            <pre class="companion-example" id="companion-example">{"player":{"name":"omerzz","x":128.5,"y":64,"z":-312.25,"health":20,"maxHealth":20,"food":18,"deaths":2,"dimension":"overworld"},"world":{"name":"Dünya","day":42},"server":{"tps":20,"fps":144,"players":1}}</pre>
+          </details>
+        </section>
+
+        <!-- SHARE PAGE (Arkadaş Dünyası / Gömülü P2P Tünel) -->
+        <section class="page" id="page-share">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-feat-label="shareEyebrow">ARKADAŞ DÜNYASI</span></p>
+              <h2 class="page-title" data-feat-label="shareTitle">Dünyayı Paylaş</h2>
+              <p class="page-sub" data-feat-label="shareSub">Tek oyunculu dünyanı port açmadan, doğrudan P2P bağlantıyla arkadaşlarınla paylaş.</p>
+            </div>
+          </div>
+          <div class="share-layout">
+            <div class="panel-card share-card" id="share-host-card">
+              <div class="panel-card-head share-head">
+                <h3 data-feat-label="shareHostTitle">Dünyanı Paylaş</h3>
+                <span class="share-badge" id="share-host-badge">Kapalı</span>
+              </div>
+              <label class="field-label" for="share-world-select" data-feat-label="shareWorldLabel">DÜNYA</label>
+              <div class="input-row">
+                <div class="select-wrap share-select-wrap">
+                  <select id="share-world-select" class="input select"></select>
+                  <span class="select-caret">▾</span>
+                </div>
+                <button class="btn-small" id="btn-share-refresh-worlds" type="button" data-feat-label="refresh">Yenile</button>
+              </div>
+              <p class="field-hint" id="share-host-hint"></p>
+              <div class="share-start-row">
+                <button class="btn-primary" id="btn-share-start" type="button" data-feat-label="shareStart">Dünyayı Paylaş</button>
+                <button class="btn-secondary" id="btn-share-stop" type="button" hidden data-feat-label="shareStop">Paylaşımı Durdur</button>
+              </div>
+              <div class="share-manual">
+                <label class="field-label" for="share-manual-port" data-feat-label="shareManualLabel">LAN PORTU (OTOMATİK BULUNAMAZSA)</label>
+                <div class="input-row">
+                  <input id="share-manual-port" class="input" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="örn. 54321" />
+                  <button class="btn-secondary" id="btn-share-manual" type="button" data-feat-label="shareManualStart">Port ile başlat</button>
+                </div>
+              </div>
+              <div class="share-code-box" id="share-code-box" hidden>
+                <p class="mini-label" data-feat-label="shareCodeLabel">DAVET KODU</p>
+                <div class="share-code-row">
+                  <span id="share-code">------</span>
+                  <button class="btn-secondary" id="btn-share-copy" type="button" data-feat-label="copy">Kopyala</button>
+                </div>
+                <p class="field-hint" id="share-code-hint"></p>
+              </div>
+              <div class="share-status-list">
+                <div class="share-step" id="share-step-game">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareStepGame">1. Oyun</strong><p id="share-step-game-text"></p></div>
+                </div>
+                <div class="share-step" id="share-step-lan">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareStepLan">2. LAN</strong><p id="share-step-lan-text"></p></div>
+                </div>
+                <div class="share-step" id="share-step-tunnel">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareStepTunnel">3. Tünel</strong><p id="share-step-tunnel-text"></p></div>
+                </div>
+              </div>
+              <div class="share-connected" id="share-connected">
+                <span data-feat-label="shareConnected">Bağlı kişi</span>
+                <strong id="share-peer-count">0</strong>
+                <div class="share-peer-list" id="share-peer-list"></div>
+              </div>
+              <p class="field-hint share-message" id="share-host-message" role="status"></p>
+            </div>
+
+            <div class="panel-card share-card" id="share-join-card">
+              <div class="panel-card-head share-head">
+                <h3 data-feat-label="shareJoinTitle">Arkadaş Dünyasına Katıl</h3>
+                <span class="share-badge" id="share-join-badge">Kapalı</span>
+              </div>
+              <label class="field-label" for="join-code-input" data-feat-label="shareJoinCodeLabel">DAVET KODU</label>
+              <div class="input-row">
+                <input id="join-code-input" class="input share-code-input" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123" />
+                <button class="btn-primary" id="btn-join-start" type="button" data-feat-label="join">Katıl</button>
+              </div>
+              <p class="field-hint" data-feat-label="shareJoinHint">Arkadaşının paylaştığı 6 karakterlik kodu gir; bağlantı kurulunca Minecraft doğrudan başlar.</p>
+              <div class="share-status-list">
+                <div class="share-step" id="join-step-code">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareJoinStepCode">1. Kod</strong><p id="join-step-code-text"></p></div>
+                </div>
+                <div class="share-step" id="join-step-p2p">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareJoinStepP2p">2. P2P bağlantı</strong><p id="join-step-p2p-text"></p></div>
+                </div>
+                <div class="share-step" id="join-step-game">
+                  <span class="share-step-dot"></span>
+                  <div><strong data-feat-label="shareJoinStepGame">3. Minecraft</strong><p id="join-step-game-text"></p></div>
+                </div>
+              </div>
+              <div class="share-start-row">
+                <button class="btn-secondary" id="btn-join-launch" type="button" hidden data-feat-label="shareJoinLaunch">Minecraft'ı Başlat ve Katıl</button>
+                <button class="btn-secondary" id="btn-join-stop" type="button" hidden data-feat-label="shareJoinStop">Bağlantıyı Kes</button>
+              </div>
+              <p class="field-hint share-message" id="share-join-message" role="status"></p>
+            </div>
+          </div>
+          <p class="share-note field-hint" data-feat-label="shareSecurityNote">Bağlantı iki bilgisayar arasında doğrudan kurulur; davet kodu rastgele üretilir ve paylaşım durunca geçersiz olur. Yalnızca güvendiğin kişilerle paylaş; LAN dünyanda hile/izin ayarlarına dikkat et.</p>
         </section>
 
         <!-- LOGS PAGE -->
@@ -590,6 +788,15 @@
               </div>
             </div>
           </div>
+
+          <div class="panel-card session-history-card">
+            <div class="panel-card-head session-history-head">
+              <h3 data-feat-label="sessionHistory">Oyun geçmişi</h3>
+              <span class="count-badge" id="session-history-count">0</span>
+              <button class="btn-small" id="btn-session-history-refresh" type="button" data-feat-label="refresh">Yenile</button>
+            </div>
+            <div class="session-history-list" id="session-history-list"></div>
+          </div>
         </section>
 
         <!-- SETTINGS PAGE -->
@@ -688,14 +895,6 @@
                 <p class="field-hint" id="java-status"></p>
               </div>
             </div>
-
-            <dialog class="wizard" id="screenshot-viewer" aria-label="Ekran görüntüsü">
-              <div class="panel-card-head viewer-head">
-                <h3 id="screenshot-viewer-title">Screenshot</h3>
-                <button type="button" class="btn-small" id="screenshot-viewer-close" data-tools-label="close"></button>
-              </div>
-              <img id="screenshot-viewer-img" class="viewer-img" alt="Ekran görüntüsü" />
-            </dialog>
 
             <div class="setting-card">
               <div class="setting-card-header">
@@ -966,6 +1165,86 @@
       </div>
     </div>
 
+    <!-- 3.2: Anı Galerisi büyük görüntüleme + not -->
+    <div class="gallery-lightbox" id="gallery-lightbox" hidden role="dialog" aria-modal="true" aria-label="Ekran görüntüsü">
+      <div class="gl-panel">
+        <div class="gl-head">
+          <div class="gl-head-meta">
+            <p class="mini-label" id="gl-meta"></p>
+            <h3 id="gl-title">Ekran görüntüsü</h3>
+          </div>
+          <button class="win-btn" id="gl-close" type="button" aria-label="Kapat" title="Kapat">×</button>
+        </div>
+        <div class="gl-body">
+          <div class="gl-stage">
+            <img id="gl-img" alt="Ekran görüntüsü" hidden />
+            <div class="gl-loading" id="gl-loading">Yükleniyor...</div>
+            <button class="gl-nav gl-prev" id="gl-prev" type="button" aria-label="Önceki">‹</button>
+            <button class="gl-nav gl-next" id="gl-next" type="button" aria-label="Sonraki">›</button>
+          </div>
+          <aside class="gl-side">
+            <label class="field-label" for="gl-note" data-feat-label="galleryNoteLabel">NOT</label>
+            <textarea id="gl-note" class="input gl-note" rows="6" maxlength="2000" data-feat-ph="galleryNotePh" placeholder="Bu an için kısa bir not..."></textarea>
+            <label class="field-label" for="gl-tags" data-feat-label="galleryTagsLabel">ETİKETLER</label>
+            <input id="gl-tags" class="input" maxlength="220" autocomplete="off" data-feat-ph="galleryTagsPh" placeholder="üs, zafer, 2026 (virgülle)" />
+            <div class="gl-actions">
+              <button class="btn-primary" id="gl-save" type="button" data-feat-label="save">Kaydet</button>
+              <button class="btn-secondary" id="gl-open" type="button" data-feat-label="galleryOpenFile">Dosyayı aç</button>
+              <button class="btn-secondary danger" id="gl-delete" type="button" data-feat-label="delete">Sil</button>
+            </div>
+            <p class="field-hint" id="gl-status" role="status"></p>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.2: Oyun Sonu Raporu -->
+    <div class="report-backdrop" id="session-report" hidden>
+      <div class="report-card" role="dialog" aria-modal="true" aria-labelledby="session-report-title">
+        <button class="win-btn report-close" id="session-report-close" type="button" aria-label="Kapat" title="Kapat">×</button>
+        <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-feat-label="reportEyebrow">OYUN SONU RAPORU</span></p>
+        <h3 id="session-report-title" data-feat-label="reportTitle">Oturum özeti</h3>
+        <p class="report-sub" id="session-report-sub"></p>
+        <div class="report-grid">
+          <div class="report-tile"><span data-feat-label="reportDuration">Oynama süresi</span><strong id="sr-duration">—</strong></div>
+          <div class="report-tile"><span data-feat-label="reportAvgRam">Ortalama RAM</span><strong id="sr-avg">—</strong></div>
+          <div class="report-tile"><span data-feat-label="reportPeakRam">Zirve RAM</span><strong id="sr-peak">—</strong></div>
+          <div class="report-tile"><span data-feat-label="reportShots">Yeni ekran görüntüsü</span><strong id="sr-shots">—</strong></div>
+          <div class="report-tile error"><span data-feat-label="reportErrors">Hata</span><strong id="sr-errors">—</strong></div>
+          <div class="report-tile warn"><span data-feat-label="reportWarnings">Uyarı</span><strong id="sr-warnings">—</strong></div>
+        </div>
+        <p class="report-foot" id="session-report-foot"></p>
+        <div class="report-actions">
+          <button class="btn-secondary" id="session-report-history" type="button" data-feat-label="reportHistory">Geçmişi gör</button>
+          <button class="btn-primary" id="session-report-ok" type="button" data-feat-label="ok">Tamam</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.2: Konsol Modu -->
+    <div class="console-overlay" id="console-mode" hidden role="dialog" aria-modal="true" aria-label="Konsol Modu">
+      <div class="console-head">
+        <div class="console-brand">
+          <span class="console-mark">EZ</span>
+          <div>
+            <p class="console-kicker" data-feat-label="consoleKicker">KONSOL MODU</p>
+            <h2 data-feat-label="consoleTitle">Profil seç ve başlat</h2>
+          </div>
+        </div>
+        <div class="console-head-right">
+          <span class="console-gamepad" id="console-gamepad">Gamepad: bekleniyor</span>
+          <button class="console-exit" id="console-exit" type="button">ESC · <span data-feat-label="consoleExit">Çık</span></button>
+        </div>
+      </div>
+      <div class="console-cards" id="console-cards" role="listbox" aria-label="Profiller"></div>
+      <div class="console-foot">
+        <span>◀ ▶ ▲ ▼ <em data-feat-label="consoleNav">Gezin</em></span>
+        <span>ENTER / A <em data-feat-label="consoleLaunch">Başlat</em></span>
+        <span>ESC / B <em data-feat-label="consoleExit2">Çık</em></span>
+        <span class="console-status" id="console-status"></span>
+      </div>
+    </div>
+
     <div class="toast-container" id="toast-container" aria-live="polite"></div>
   </div>
 
@@ -975,5 +1254,6 @@
   <script src="extras.js"></script>
   <script src="skin.js"></script>
   <script src="tools.js"></script>
+  <script src="features.js"></script>
 </body>
 </html>

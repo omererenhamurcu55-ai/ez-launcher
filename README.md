@@ -4,7 +4,7 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 
 - Resmî site: **https://krezvilo.com.tr/**
 - Güncelleme manifesti: **https://krezvilo.com.tr/launcher/latest.json**
-- Güncel sürüm: **3.1.0**
+- Güncel sürüm: **3.2.0**
 
 ## Özellikler
 
@@ -35,6 +35,11 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - **Mod paketi içe aktarma:** `.mrpack` / `.zip` paketlerini indirip `mods`, `config` ve diğer dosyaları oyun dizinine uygula.
 - **Otomatik yedek yöneticisi:** Başlatma öncesi alınan son 5 yedeği listele, dünyaları geri yükle veya sil.
 - **Performans profilleri (JVM):** FPS odaklı, düşük bellek veya özel JVM bayraklarını tek tıkla uygula.
+- **İkinci Ekran (Companion Mod):** `ws://127.0.0.1:26780` adresinde yerel WebSocket dinleyicisi (port doluysa sıradaki 10 port denenir); bağlantı durumu, istemci sayısı, telemetri ve not/todo paneli.
+- **Arkadaş dünyası paylaşımı (P2P):** Dünyayı tek tıkla paylaş; LAN portu otomatik algılanır, 6 karakterlik davet kodu üretilir, WebRTC DataChannel tüneli `wss://krezvilo.com.tr/launcher/tunnel/signal` üzerinden sinyalleşir.
+- **Anı Galerisi / Dünya Zaman Çizelgesi:** Ekran görüntülerini profiline ve sürüme göre kronolojik gör, anılara not/etiket ekle; küçük resimler arka planda önbelleğe alınır.
+- **Konsol Modu:** F10 ile tam ekran profil seçici; ok tuşları, Enter veya gamepad ile seç ve başlat.
+- **Oyun Sonu Raporu:** Süre, ortalama/en yüksek RAM, yeni ekran görüntüsü, `latest.log` hata/uyarı sayıları ve geçmiş oturumlar.
 
 ## Geliştirme
 
@@ -89,11 +94,11 @@ https://krezvilo.com.tr/launcher/latest.json
 
 ```json
 {
-  "version": "3.1.0",
-  "url": "https://krezvilo.com.tr/launcher/download/EZLauncher-3.1.0-Setup.exe",
-  "sha256": "09bd2618b5f41f11ea46e528403218986b89e19b9034e82b6f3890d8dbe49e18",
-  "fileName": "EZ LAUNCHER-3.1.0-Setup.exe",
-  "size": 77756579,
+  "version": "3.2.0",
+  "url": "https://krezvilo.com.tr/launcher/download/EZLauncher-3.2.0-Setup.exe",
+  "sha256": "a08f73f97583f981a1a86e38c96e558d8ca7475ccc1074ca260b54c9d4786c68",
+  "fileName": "EZ LAUNCHER-3.2.0-Setup.exe",
+  "size": 77817583,
   "notes": "Sürüm notları...",
   "releasedAt": "2026-12-18T19:10:00.000Z"
 }
@@ -109,6 +114,7 @@ https://krezvilo.com.tr/launcher/latest.json
 - `krezvilo.com.tr/launcher/latest.json` → R2'deki güncel manifest
 - `krezvilo.com.tr/launcher/releases.json` → sürüm geçmişi
 - `krezvilo.com.tr/launcher/download/<dosya>.exe` → R2'den Range destekli indirme
+- `krezvilo.com.tr/launcher/tunnel/signal` → WebSocket sinyalleşme (`TunnelRoom` Durable Object); P2P tünel oda kodu ve sinyal aktarımı
 - `krezvilo.com.tr/games/terravex/` ve `/api/*` → mevcut Krezvilo/Terravex çalışanında kalır
 
 ## Veri konumları

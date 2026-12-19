@@ -10,6 +10,145 @@
 
 const RELEASE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.exe$/i;
 const DOWNLOAD_PREFIX = '/launcher/download/';
+const SIGNAL_PATH = '/launcher/tunnel/signal';
+const TUNNEL_CODE_RE = /^[A-Z2-9]{6}$/;
+const TUNNEL_ALPHABET = '3456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const TUNNEL_MAX_PEERS = 8;
+
+function generateTunnelCode() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let code = '';
+  for (let i = 0; i < bytes.length; i += 1) code += TUNNEL_ALPHABET[bytes[i] % TUNNEL_ALPHABET.length];
+  return code;
+}
+
+function normalizeTunnelCode(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+/**
+ * Gömülü P2P tünel için sinyalleşme odası (Durable Object).
+ * Oda kodu = oda adı. Host WebRTC teklifini/ICE adaylarını, katılanlar
+ * yanıt/ICE adaylarını bu WebSocket üzerinden karşılıklı iletir. Medya/TCP
+ * trafiği odadan geçmez; doğrudan iki oyuncu arasında (P2P) akar.
+ */
+export class TunnelRoom {
+  constructor() {
+    this.host = null;
+    this.hostCode = null;
+    this.peers = new Map();
+    this.nextPeer = 1;
+  }
+
+  send(ws, payload) {
+    try { ws.send(JSON.stringify(payload)); } catch { /* kapanmış olabilir */ }
+  }
+
+  async fetch(request) {
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      return json({ error: 'WebSocket bağlantısı gerekli.' }, 426);
+    }
+    const url = new URL(request.url);
+    const role = url.searchParams.get('role');
+    const code = normalizeTunnelCode(url.searchParams.get('code'));
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+
+    if (role === 'host') {
+      if (this.host) return json({ error: 'kod kullanımda' }, 409);
+      server.accept();
+      this.host = server;
+      this.hostCode = code;
+      server.addEventListener('message', (event) => {
+        if (typeof event.data !== 'string' || event.data.length > 32768) return;
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        if (!msg || msg.type !== 'signal' || typeof msg.to !== 'string') return;
+        const peer = this.peers.get(msg.to);
+        if (peer) this.send(peer.ws, { type: 'signal', from: 'host', data: msg.data });
+      });
+      const dropHost = () => {
+        if (this.host !== server) return;
+        this.host = null;
+        for (const peer of this.peers.values()) {
+          this.send(peer.ws, { type: 'host-left' });
+          try { peer.ws.close(4001, 'host-left'); } catch { /* yok say */ }
+        }
+        this.peers.clear();
+      };
+      server.addEventListener('close', dropHost);
+      server.addEventListener('error', dropHost);
+      this.send(server, { type: 'created', code: this.hostCode });
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (role === 'join') {
+      server.accept();
+      if (!this.host) {
+        this.send(server, { type: 'error', error: 'notFound' });
+        try { server.close(4004, 'notFound'); } catch { /* yok say */ }
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      if (this.peers.size >= TUNNEL_MAX_PEERS) {
+        this.send(server, { type: 'error', error: 'full' });
+        try { server.close(4008, 'full'); } catch { /* yok say */ }
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      const peerId = `p${this.nextPeer}-${crypto.randomUUID().slice(0, 8)}`;
+      this.nextPeer += 1;
+      const peer = { id: peerId, ws: server };
+      this.peers.set(peerId, peer);
+      this.send(server, { type: 'joined', code: this.hostCode, peerId });
+      this.send(this.host, { type: 'peer-joined', peerId });
+
+      server.addEventListener('message', (event) => {
+        if (typeof event.data !== 'string' || event.data.length > 32768) return;
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'signal' && this.host) {
+          this.send(this.host, { type: 'signal', from: peerId, data: msg.data });
+        } else if (msg.type === 'leave') {
+          try { server.close(4000, 'leave'); } catch { /* yok say */ }
+        }
+      });
+      const dropPeer = () => {
+        if (!this.peers.has(peerId)) return;
+        this.peers.delete(peerId);
+        if (this.host) this.send(this.host, { type: 'peer-left', peerId });
+      };
+      server.addEventListener('close', dropPeer);
+      server.addEventListener('error', dropPeer);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return json({ error: 'Geçersiz rol.' }, 400);
+  }
+}
+
+async function serveTunnelSignal(request, env, url) {
+  if (!env.TUNNEL_ROOMS) return json({ error: 'Tünel servisi bağlı değil.' }, 503);
+  if (String(request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+    return json({ error: 'WebSocket bağlantısı gerekli.' }, 426);
+  }
+  const code = normalizeTunnelCode(url.searchParams.get('code'));
+  if (code) {
+    if (!TUNNEL_CODE_RE.test(code)) return json({ error: 'Geçersiz davet kodu.' }, 400);
+    const stub = env.TUNNEL_ROOMS.get(env.TUNNEL_ROOMS.idFromName(code));
+    const roomUrl = new URL(`https://room/ws?role=join&code=${code}`);
+    return stub.fetch(new Request(roomUrl.toString(), request));
+  }
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const fresh = generateTunnelCode();
+    const stub = env.TUNNEL_ROOMS.get(env.TUNNEL_ROOMS.idFromName(fresh));
+    const roomUrl = new URL(`https://room/ws?role=host&code=${fresh}`);
+    const response = await stub.fetch(new Request(roomUrl.toString(), request));
+    if (response.status !== 409) return response;
+  }
+  return json({ error: 'Davet kodu üretilemedi.' }, 503);
+}
 
 function htmlHeaders(headers) {
   const next = new Headers(headers);
@@ -158,6 +297,10 @@ export default {
     }
     if (url.pathname === '/launcher') {
       return Response.redirect(new URL('/launcher/', url).toString(), 308);
+    }
+
+    if (url.pathname === SIGNAL_PATH) {
+      return serveTunnelSignal(request, env, url);
     }
 
     if (url.pathname === '/launcher/latest.json') {

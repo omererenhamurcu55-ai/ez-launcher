@@ -774,78 +774,12 @@
     });
   }
 
-  // ---------- Ekran görüntüsü galerisi ----------
-  let screenshots = [];
-
-  async function loadGallery() {
-    if (!B()?.listScreenshots || !$('screenshot-grid')) return;
-    const res = await B().listScreenshots();
-    screenshots = (res && res.screenshots) || [];
-    const count = $('gallery-count');
-    if (count) count.textContent = screenshots.length;
-    const grid = $('screenshot-grid');
-    if (!screenshots.length) {
-      grid.innerHTML = `<div class="empty-state">${esc(L('galleryEmpty'))}</div>`;
-      return;
-    }
-    grid.innerHTML = screenshots
-      .map(
-        (shot) => `
-        <div class="shot-card" data-name="${esc(shot.name)}">
-          <div class="shot-thumb">${shot.thumb ? `<img src="${shot.thumb}" alt="${esc(shot.name)}" loading="lazy" />` : '<span>PNG</span>'}</div>
-          <div class="shot-meta">
-            <p class="row-title" title="${esc(shot.name)}">${esc(shot.name)}</p>
-            <p class="row-sub">${esc(formatBytes(shot.size))} · ${esc(String(shot.modifiedAt || '').slice(0, 10))}</p>
-          </div>
-          <div class="row-actions">
-            <button class="btn-small" data-action="view">${esc(L('galleryView'))}</button>
-            <button class="btn-small" data-action="open">${esc(L('galleryOpen'))}</button>
-            <button class="btn-small danger" data-action="delete">${esc(L('delete'))}</button>
-          </div>
-        </div>`
-      )
-      .join('');
+  // ---------- Anı Galerisi / Dünya Zaman Çizelgesi (renderer/features.js) ----------
+  function loadGallery() {
+    return window.launcherFeatures?.loadGallery?.();
   }
-
   function bindGallery() {
-    $('btn-gallery-refresh')?.addEventListener('click', () => loadGallery());
-    $('btn-gallery-folder')?.addEventListener('click', async () => {
-      const res = await B()?.openScreenshotsFolder?.();
-      if (res && !res.ok) toast(L('openPathFailed'), 'error');
-    });
-    $('screenshot-viewer-close')?.addEventListener('click', () => $('screenshot-viewer')?.close());
-    $('screenshot-grid')?.addEventListener('click', async (event) => {
-      const button = event.target.closest('button[data-action]');
-      if (!button) return;
-      const card = button.closest('.shot-card');
-      const name = card?.dataset.name;
-      if (!name) return;
-      const action = button.dataset.action;
-      if (action === 'delete') {
-        return armConfirm(button, async () => {
-          const res = await B().deleteScreenshot(name);
-          if (res && res.ok) {
-            toast(L('galleryDeleted'), 'success');
-            loadGallery();
-          } else toast(L('errorGeneric', { error: res?.error || '?' }), 'error');
-        });
-      }
-      if (action === 'open') {
-        const res = await B().openScreenshot(name);
-        if (res && !res.ok) toast(L('openPathFailed'), 'error');
-        return;
-      }
-      const res = await B().readScreenshot(name);
-      if (!res || !res.ok) {
-        toast(L('errorGeneric', { error: res?.error || '?' }), 'error');
-        return;
-      }
-      const dialog = $('screenshot-viewer');
-      if (!dialog) return;
-      $('screenshot-viewer-title').textContent = name;
-      $('screenshot-viewer-img').src = res.dataUrl;
-      if (!dialog.open) dialog.showModal();
-    });
+    // Galeri zaman çizelgesi ve notları features.js tarafından bağlanır.
   }
 
   // ---------- Günlükler & çökme raporları ----------
@@ -1147,7 +1081,6 @@
     qa('.nav-item[data-page]').forEach((button) => {
       button.addEventListener('click', () => {
         if (button.dataset.page === 'worlds') loadWorlds();
-        if (button.dataset.page === 'gallery') loadGallery();
         if (button.dataset.page === 'logs') loadLogs(true);
         if (button.dataset.page === 'mods') {
           loadPacks('resource');
@@ -1162,6 +1095,7 @@
       button.addEventListener('click', () => {
         setTimeout(() => {
           applyLabels();
+          window.launcherFeatures?.applyLabels?.();
           loadWorlds();
           loadPacks('resource');
           loadPacks('shader');
@@ -1193,7 +1127,6 @@
     bindConfigExtras();
     bindNotifications();
     bindWizard();
-    bindGallery();
     bindLogs();
     bindAutoBackups();
     bindPerf();
@@ -1217,7 +1150,6 @@
       loadJava(),
       loadSkinLibrary(),
       loadNotifications(),
-      loadGallery(),
       loadLogs(true),
     ]);
     if (config && config.onboarded === false) openWizard();

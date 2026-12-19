@@ -112,4 +112,46 @@ contextBridge.exposeInMainWorld('launcher', {
   onLoaderProgress: (callback) => subscribe('loader:progress', callback),
   onModsError: (callback) => subscribe('mods:error', callback),
   onToolsProgress: (callback) => subscribe('tools:progress', callback),
+
+  // 3.2 — İkinci Ekran (Companion)
+  companionStatus: () => ipcRenderer.invoke('companion:status'),
+  companionState: () => ipcRenderer.invoke('companion:state'),
+  getCompanionNotes: () => ipcRenderer.invoke('companion:notes:get'),
+  saveCompanionNotes: (notes) => ipcRenderer.invoke('companion:notes:save', notes),
+  onCompanionUpdate: (callback) => subscribe('companion:update', callback),
+  onCompanionStatus: (callback) => subscribe('companion:status', callback),
+
+  // 3.2 — Anı Galerisi / Dünya Zaman Çizelgesi
+  galleryList: () => ipcRenderer.invoke('gallery:list'),
+  galleryThumb: (id) => ipcRenderer.invoke('gallery:thumb', { id }),
+  galleryRead: (id) => ipcRenderer.invoke('gallery:read', { id }),
+  gallerySaveNote: (payload) => ipcRenderer.invoke('gallery:saveNote', payload),
+  galleryDelete: (id) => ipcRenderer.invoke('gallery:delete', { id }),
+  galleryOpen: (id) => ipcRenderer.invoke('gallery:open', { id }),
+
+  // 3.2 — Oyun Sonu Raporu geçmişi
+  listSessions: () => ipcRenderer.invoke('sessions:list'),
+
+  // 3.2 — LAN portu & P2P tünel
+  getLanStatus: () => ipcRenderer.invoke('lan:get'),
+  onLanDetected: (callback) => subscribe('lan:detected', callback),
+  onLanReset: (callback) => subscribe('lan:reset', callback),
+  tunnelHostConnect: (payload) => ipcRenderer.invoke('tunnel:host-connect', payload),
+  tunnelHostSend: (payload) => ipcRenderer.invoke('tunnel:host-send', payload),
+  tunnelHostClose: (id) => ipcRenderer.invoke('tunnel:host-close', { id }),
+  tunnelJoinStart: () => ipcRenderer.invoke('tunnel:join-start'),
+  tunnelJoinSend: (payload) => ipcRenderer.invoke('tunnel:join-send', payload),
+  tunnelJoinClose: (id) => ipcRenderer.invoke('tunnel:join-close', { id }),
+  tunnelJoinStop: () => ipcRenderer.invoke('tunnel:join-stop'),
+  onTunnelHostConnected: (callback) => subscribe('tunnel:host-connected', callback),
+  onTunnelHostError: (callback) => subscribe('tunnel:host-error', callback),
+  onTunnelHostData: (callback) => subscribe('tunnel:host-data', callback),
+  onTunnelHostClosed: (callback) => subscribe('tunnel:host-closed', callback),
+  onTunnelJoinAccept: (callback) => subscribe('tunnel:join-accept', callback),
+  onTunnelJoinData: (callback) => subscribe('tunnel:join-data', callback),
+  onTunnelJoinClosed: (callback) => subscribe('tunnel:join-closed', callback),
+
+  // 3.2 — Konsol Modu (tam ekran)
+  setFullScreen: (flag) => ipcRenderer.invoke('window:setFullScreen', flag),
+  isFullScreen: () => ipcRenderer.invoke('window:isFullScreen'),
 });

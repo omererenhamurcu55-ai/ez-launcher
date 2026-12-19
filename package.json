@@ -1,7 +1,7 @@
 {
   "name": "ez-launcher",
   "productName": "EZ LAUNCHER",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "EZ LAUNCHER - tüm Minecraft sürümlerini indirip gerçekten başlatan masaüstü launcher",
   "main": "src/main.js",
   "author": "Eren Zeka",
@@ -27,7 +27,8 @@
   "dependencies": {
     "adm-zip": "^0.5.16",
     "minecraft-launcher-core": "^3.18.2",
-    "msmc": "^5.0.5"
+    "msmc": "^5.0.5",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "electron": "^30.0.0",
