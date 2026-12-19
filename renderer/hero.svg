@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Mavi tonlarda bloklu Minecraft manzarası">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#04101f"/>
+      <stop offset="0.38" stop-color="#0a2c58"/>
+      <stop offset="0.72" stop-color="#1a63b8"/>
+      <stop offset="1" stop-color="#61bdf8"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#bfeaff" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#6fd0ff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#6fd0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="farRidge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a69b8"/>
+      <stop offset="1" stop-color="#143c74"/>
+    </linearGradient>
+    <linearGradient id="midRidge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#184887"/>
+      <stop offset="1" stop-color="#0d2c58"/>
+    </linearGradient>
+    <linearGradient id="nearRidge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f3160"/>
+      <stop offset="1" stop-color="#081d3d"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14579f"/>
+      <stop offset="0.35" stop-color="#0c3f7d"/>
+      <stop offset="1" stop-color="#051a35"/>
+    </linearGradient>
+    <linearGradient id="shadeLeft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#04101f" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#04101f" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#04101f" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Gökyüzü -->
+  <rect width="1600" height="600" fill="url(#sky)"/>
+
+  <!-- Yıldızlar (piksel) -->
+  <g fill="#d8f1ff">
+    <rect x="90" y="58" width="3" height="3" opacity="0.7"/>
+    <rect x="230" y="96" width="2" height="2" opacity="0.55"/>
+    <rect x="360" y="44" width="3" height="3" opacity="0.65"/>
+    <rect x="520" y="82" width="2" height="2" opacity="0.5"/>
+    <rect x="690" y="52" width="3" height="3" opacity="0.7"/>
+    <rect x="820" y="112" width="2" height="2" opacity="0.5"/>
+    <rect x="930" y="46" width="3" height="3" opacity="0.7"/>
+    <rect x="1050" y="78" width="2" height="2" opacity="0.5"/>
+    <rect x="1470" y="64" width="3" height="3" opacity="0.65"/>
+    <rect x="1530" y="130" width="2" height="2" opacity="0.5"/>
+    <rect x="1420" y="120" width="2" height="2" opacity="0.45"/>
+  </g>
+
+  <!-- Piksel güneş -->
+  <circle cx="1315" cy="185" r="235" fill="url(#sunGlow)"/>
+  <g>
+    <rect x="1243" y="113" width="144" height="144" fill="#9fe0ff" opacity="0.28"/>
+    <rect x="1263" y="133" width="104" height="104" fill="#c9efff" opacity="0.85"/>
+    <rect x="1283" y="153" width="64" height="64" fill="#f2fbff"/>
+  </g>
+
+  <!-- Piksel bulutlar -->
+  <g fill="#d7efff">
+    <g opacity="0.82" transform="translate(1010 92)">
+      <rect x="42" y="0" width="70" height="12"/>
+      <rect x="18" y="12" width="118" height="14"/>
+      <rect x="0" y="26" width="170" height="16"/>
+      <rect x="28" y="42" width="128" height="10" opacity="0.55"/>
+    </g>
+    <g opacity="0.62" transform="translate(770 140)">
+      <rect x="34" y="0" width="56" height="10"/>
+      <rect x="12" y="10" width="96" height="12"/>
+      <rect x="0" y="22" width="132" height="12"/>
+    </g>
+    <g opacity="0.5" transform="translate(1470 176)">
+      <rect x="26" y="0" width="58" height="10"/>
+      <rect x="8" y="10" width="94" height="11"/>
+      <rect x="0" y="21" width="122" height="11"/>
+    </g>
+    <g opacity="0.38" transform="translate(600 196)">
+      <rect x="30" y="0" width="52" height="9"/>
+      <rect x="10" y="9" width="88" height="10"/>
+      <rect x="0" y="19" width="118" height="10"/>
+    </g>
+  </g>
+
+  <!-- Uçuşan bloklar -->
+  <g stroke="#051428" stroke-opacity="0.3" stroke-width="2" stroke-linejoin="round">
+    <g transform="translate(1085 128)">
+      <polygon points="0,-30 36,-12 0,6 -36,-12" fill="#93ddff"/>
+      <polygon points="-36,-12 0,6 0,42 -36,24" fill="#3f95ee"/>
+      <polygon points="0,6 36,-12 36,24 0,42" fill="#1f66c4"/>
+      <rect x="-14" y="-13" width="12" height="8" fill="#bfeeff" stroke="none" opacity="0.75"/>
+      <rect x="-25" y="4" width="10" height="8" fill="#6bb8ff" stroke="none" opacity="0.55"/>
+    </g>
+    <g transform="translate(1210 86) scale(0.62)">
+      <polygon points="0,-30 36,-12 0,6 -36,-12" fill="#93ddff"/>
+      <polygon points="-36,-12 0,6 0,42 -36,24" fill="#3f95ee"/>
+      <polygon points="0,6 36,-12 36,24 0,42" fill="#1f66c4"/>
+    </g>
+    <g transform="translate(980 96) scale(0.45)">
+      <polygon points="0,-30 36,-12 0,6 -36,-12" fill="#93ddff"/>
+      <polygon points="-36,-12 0,6 0,42 -36,24" fill="#3f95ee"/>
+      <polygon points="0,6 36,-12 36,24 0,42" fill="#1f66c4"/>
+    </g>
+  </g>
+
+  <!-- Uzak sıradağlar -->
+  <path d="M0 446 V372 H70 V342 H118 V308 H168 V276 H218 V250 H262 V232 H306 V250 H352 V280 H402 V310 H448 V332 H506 V352 H566 V374 H646 V352 H702 V318 H748 V286 H800 V254 H846 V232 H892 V254 H940 V286 H996 V318 H1052 V346 H1110 V330 H1168 V300 H1226 V274 H1276 V262 H1324 V284 H1372 V314 H1424 V344 H1482 V366 H1540 V388 H1600 V446 Z" fill="url(#farRidge)"/>
+  <!-- Karlı zirveler -->
+  <g fill="#bfe4ff" opacity="0.75">
+    <path d="M218 250 H262 V232 H306 V250 H288 V264 H236 V264 H232 V276 H218 Z"/>
+    <path d="M800 254 H846 V232 H892 V254 H874 V268 H822 V268 H818 V280 H800 Z"/>
+    <path d="M1226 274 H1276 V262 H1324 V284 H1306 V296 H1254 V292 H1244 V300 H1226 Z"/>
+    <path d="M168 276 H218 V250 H232 V276 H206 V292 H180 V296 H168 Z" opacity="0.6"/>
+  </g>
+
+  <!-- Orta sıradağlar -->
+  <path d="M0 476 V418 H88 V388 H148 V356 H208 V326 H258 V344 H310 V372 H380 V394 H452 V414 H538 V434 H620 V406 H678 V366 H730 V336 H790 V316 H850 V336 H912 V366 H980 V394 H1060 V416 H1140 V394 H1210 V364 H1280 V344 H1340 V374 H1400 V394 H1470 V422 H1540 V444 H1600 V476 Z" fill="url(#midRidge)"/>
+  <g fill="#7cc8ff" opacity="0.5">
+    <path d="M620 406 H678 V366 H730 V336 H790 V316 H812 V336 H770 V356 H742 V380 H700 V398 H666 V418 H620 Z"/>
+    <path d="M1210 364 H1280 V344 H1310 V364 H1278 V380 H1238 V382 H1210 Z"/>
+    <path d="M148 356 H208 V326 H250 V344 H216 V360 H184 V370 H148 Z"/>
+  </g>
+
+  <!-- Deniz -->
+  <rect x="0" y="448" width="1600" height="152" fill="url(#sea)"/>
+  <rect x="0" y="448" width="1600" height="5" fill="#4aa8ff" opacity="0.45"/>
+
+  <!-- Güneş yansıması -->
+  <g fill="#8fdcff">
+    <rect x="1230" y="462" width="170" height="6" opacity="0.55"/>
+    <rect x="1252" y="478" width="128" height="6" opacity="0.45"/>
+    <rect x="1216" y="496" width="196" height="7" opacity="0.36"/>
+    <rect x="1244" y="516" width="146" height="7" opacity="0.28"/>
+    <rect x="1200" y="538" width="228" height="8" opacity="0.2"/>
+    <rect x="1236" y="562" width="162" height="8" opacity="0.16"/>
+    <rect x="1180" y="584" width="270" height="9" opacity="0.12"/>
+  </g>
+
+  <!-- Dalga parçaları -->
+  <g fill="#7fd0ff">
+    <rect x="90" y="470" width="120" height="4" opacity="0.32"/>
+    <rect x="270" y="486" width="80" height="4" opacity="0.26"/>
+    <rect x="430" y="468" width="150" height="4" opacity="0.3"/>
+    <rect x="600" y="494" width="110" height="4" opacity="0.22"/>
+    <rect x="760" y="472" width="90" height="4" opacity="0.3"/>
+    <rect x="900" y="500" width="140" height="5" opacity="0.2"/>
+    <rect x="1020" y="476" width="70" height="4" opacity="0.3"/>
+    <rect x="140" y="520" width="170" height="5" opacity="0.18"/>
+    <rect x="470" y="534" width="140" height="5" opacity="0.16"/>
+    <rect x="820" y="546" width="180" height="6" opacity="0.14"/>
+    <rect x="1080" y="562" width="110" height="6" opacity="0.14"/>
+    <rect x="330" y="568" width="120" height="6" opacity="0.12"/>
+  </g>
+
+  <!-- Sol taraf karartma (yazı okunabilirliği) -->
+  <rect width="1600" height="600" fill="url(#shadeLeft)"/>
+</svg>

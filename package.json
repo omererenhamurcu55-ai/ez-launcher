@@ -1,0 +1,79 @@
+{
+  "name": "ez-launcher",
+  "productName": "EZ LAUNCHER",
+  "version": "3.1.0",
+  "description": "EZ LAUNCHER - tüm Minecraft sürümlerini indirip gerçekten başlatan masaüstü launcher",
+  "main": "src/main.js",
+  "author": "Eren Zeka",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:installer": "electron-builder --win nsis",
+    "release": "node scripts/release.js",
+    "release:skip-build": "node scripts/release.js --skip-build",
+    "release:patch": "npm version patch --no-git-tag-version && node scripts/release.js",
+    "site:deploy": "wrangler deploy --config site/wrangler.toml"
+  },
+  "keywords": [
+    "minecraft",
+    "launcher",
+    "electron",
+    "1.20"
+  ],
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "minecraft-launcher-core": "^3.18.2",
+    "msmc": "^5.0.5"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "wrangler": "^4.176.0"
+  },
+  "build": {
+    "appId": "com.erenzeka.launcher",
+    "productName": "EZ LAUNCHER",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "assets/icon.ico",
+      "assets/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "shortcutName": "EZ LAUNCHER",
+      "artifactName": "${productName}-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-Portable.${ext}"
+    }
+  }
+}

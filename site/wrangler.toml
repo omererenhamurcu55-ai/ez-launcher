@@ -1,0 +1,24 @@
+name = "eren-zeka-launcher-site"
+main = "src/worker.js"
+compatibility_date = "2026-12-18"
+account_id = "962ac79afdd66245f992ebf660dd08e8"
+workers_dev = true
+preview_urls = false
+
+routes = [
+  { pattern = "krezvilo.com.tr/", zone_name = "krezvilo.com.tr" },
+  { pattern = "www.krezvilo.com.tr/", zone_name = "krezvilo.com.tr" },
+  { pattern = "krezvilo.com.tr/launcher", zone_name = "krezvilo.com.tr" },
+  { pattern = "krezvilo.com.tr/launcher/*", zone_name = "krezvilo.com.tr" },
+  { pattern = "www.krezvilo.com.tr/launcher", zone_name = "krezvilo.com.tr" },
+  { pattern = "www.krezvilo.com.tr/launcher/*", zone_name = "krezvilo.com.tr" },
+]
+
+[[r2_buckets]]
+binding = "RELEASES"
+bucket_name = "eren-zeka-launcher-releases"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true

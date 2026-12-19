@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com https://mc-heads.net https://cdn.modrinth.com; script-src 'self';" />
+  <title>EZ LAUNCHER</title>
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="" id="theme-overlay" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Custom title bar -->
+    <header class="titlebar">
+      <div class="titlebar-drag">
+        <span class="brand-mark" aria-hidden="true">EZ</span>
+        <span class="brand-name">EZ LAUNCHER</span><span class="version-tag">v3.0.0</span>
+      </div>
+      <button class="win-btn bell-btn" id="btn-notifications" aria-label="Bildirimler" title="Bildirimler">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <span class="bell-dot" id="bell-dot" hidden></span>
+      </button>
+      <div class="window-controls">
+        <button class="win-btn" id="btn-minimize" data-i18n-title="winMinimize" aria-label="Küçült" title="Küçült">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect y="5" width="12" height="2" fill="currentColor"/></svg>
+        </button>
+        <button class="win-btn" id="btn-maximize" data-i18n-title="maximize" aria-label="Büyüt">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="10" height="10" rx="1" stroke="currentColor"/></svg>
+        </button>
+        <button class="win-btn win-btn-close" id="btn-close" data-i18n-title="winClose" aria-label="Kapat" title="Kapat">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="notif-panel" id="notif-panel" hidden>
+      <div class="notif-head">
+        <strong id="notif-title">Bildirimler</strong>
+        <button id="notif-close" class="win-btn" aria-label="Kapat">×</button>
+      </div>
+      <div class="notif-list" id="notif-list"></div>
+      <div class="notif-foot"><button class="btn-small" id="notif-mark-read">Tümünü okundu işaretle</button></div>
+    </div>
+
+    <div class="layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-profile">
+          <div class="avatar-wrap">
+            <img id="avatar-img" class="avatar" src="https://mc-heads.net/avatar/Steve/96" alt="Oyuncu avatarı" />
+            <span class="avatar-status" id="avatar-status" title="Çevrimdışı hesap"></span>
+          </div>
+          <div class="profile-meta">
+            <p class="profile-label" id="profile-label" data-i18n="player">OYUNCU</p>
+            <p class="profile-name" id="sidebar-username">Player</p>
+            <p class="profile-mode"><span class="dot" id="profile-dot"></span><span id="profile-mode-text" data-i18n="offlineMode">Çevrimdışı mod</span></p>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <button class="nav-item active" data-page="home">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navHome">Ana Sayfa</span>
+          </button>
+          <button class="nav-item" data-page="versions">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navVersions">Sürümler</span>
+          </button>
+          <button class="nav-item" data-page="servers">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navServers">Sunucular</span>
+          </button>
+          <button class="nav-item" data-page="worlds">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.6 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg>
+            </span>
+            <span class="nav-label" data-tools-label="navWorlds">Dünyalar</span>
+          </button>
+          <button class="nav-item" data-page="mods">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.3l-4.5 2.4.9-5L4.8 8.2l5-.7L12 3z"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navMods">Modlar</span>
+          </button>
+          <button class="nav-item" data-page="gallery">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-4 4-2-2-7 7"/></svg>
+            </span>
+            <span class="nav-label" data-tools-label="navGallery">Galeri</span>
+          </button>
+          <button class="nav-item" data-page="logs">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>
+            </span>
+            <span class="nav-label" data-tools-label="navLogs">Günlükler</span>
+          </button>
+          <button class="nav-item" data-page="profile">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navProfile">Profil</span>
+          </button>
+          <button class="nav-item" data-page="settings">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1c.5.4 1.1.8 1.7 1l.3 2.6h3l.3-2.6c.6-.2 1.2-.6 1.7-1l2.4 1 1.5-2.6L18.9 13c.1-.3.1-.7.1-1z"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="navSettings">Ayarlar</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <span data-i18n="status">Durum</span>
+          <span id="home-status"><span class="status-pill ready" data-i18n="ready">Hazır</span></span>
+        </div>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main">
+        <!-- HOME PAGE -->
+        <section class="page active" id="page-home">
+          <div class="hero">
+            <div class="hero-bg">
+              <canvas id="valley" width="480" height="160" aria-hidden="true"></canvas>
+              <div class="hero-overlay"></div>
+              <div class="hero-overlay-bottom"></div>
+            </div>
+            <div class="hero-content">
+              <p class="eyebrow">
+                <span class="eyebrow-line"></span>
+                <span class="eyebrow-text">MINECRAFT LAUNCHER</span>
+              </p>
+              <h1 class="hero-title">EZ LAUNCHER</h1>
+              <button class="play-btn" id="play-btn">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3l15 9-15 9z"/></svg>
+                <span id="play-btn-main" data-i18n="play">OYNA</span>
+              </button>
+              <span id="play-btn-sub">Minecraft 1.20</span>
+              <p id="play-note" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="list-head session-head">
+            <h3 data-i18n="launchSetup">Başlatma seçenekleri</h3>
+            <span class="ram-badge" id="ram-badge">RAM · <span id="ram-badge-value"></span></span>
+            <button id="presets-open" class="btn-small" data-i18n="presets">Profiller</button>
+          </div>
+          <div class="play-panel">
+            <div class="play-panel-left">
+              <div class="account-box">
+                <div class="account-box-head">
+                  <span class="field-label" data-i18n="account">HESAP</span>
+                  <div class="account-tabs" role="tablist" aria-label="Hesap türü">
+                    <button type="button" class="account-tab active" id="account-tab-offline" data-account="offline" data-i18n="offline" role="tab" aria-selected="true">Çevrimdışı</button>
+                    <button type="button" class="account-tab" id="account-tab-microsoft" data-account="microsoft" data-i18n="microsoftOnline" role="tab" aria-selected="false">Microsoft (Online)</button>
+                  </div>
+                </div>
+
+                <div id="offline-account-box">
+                  <input type="text" id="username-input" class="input" data-i18n-placeholder="usernamePlaceholder" placeholder="Oyuncu adın" maxlength="16" spellcheck="false" autocomplete="off" aria-label="Kullanıcı adı" />
+                  <p class="field-hint" id="username-hint" data-i18n="usernameHint">3-16 karakter, harf / rakam / _</p>
+                </div>
+
+                <div id="microsoft-account-box" hidden>
+                  <div id="ms-logged-out" class="ms-account-card">
+                    <button type="button" class="btn-ms-login" id="btn-ms-login">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z"/></svg>
+                      <span id="btn-ms-login-text" data-i18n="msLogin">Microsoft ile Giriş Yap</span>
+                    </button>
+                    <p class="field-hint" id="ms-account-hint" data-i18n="msHint">Premium sunucularda online oynamak için gerekli.</p>
+                  </div>
+                  <div id="ms-logged-in" class="ms-account-card ms-account-card-in" hidden>
+                    <img id="ms-avatar" class="ms-avatar" alt="Microsoft hesabı avatarı" />
+                    <div class="ms-account-info">
+                      <p class="ms-account-name" id="ms-account-name">Oyuncu</p>
+                      <p class="ms-account-detail" data-i18n="msConnected">Microsoft hesabı bağlı • Online mod</p>
+                    </div>
+                    <button type="button" class="btn-ghost btn-ms-logout" id="btn-ms-logout" data-i18n="remove">Kaldır</button>
+                  </div>
+                  <div class="ms-account-list" id="ms-account-list" hidden></div>
+                </div>
+              </div>
+
+              <div class="field-group version-group">
+                <label class="field-label" for="version-select" data-i18n="version">SÜRÜM</label>
+                <div class="select-wrap">
+                  <select id="version-select" class="input select">
+                    <option value="1.20">1.20</option>
+                  </select>
+                  <span class="select-caret">▾</span>
+                </div>
+                <p class="field-hint" id="version-hint" data-i18n="versionHint">1.20 ilk oyunda otomatik indirilir</p>
+              </div>
+
+              <div class="field-group loader-group">
+                <label class="field-label" for="loader-select" data-i18n="loader">YÜKLEYİCİ</label>
+                <div class="select-wrap">
+                  <select id="loader-select" class="input select">
+                    <option value="vanilla" data-i18n="vanilla">Vanilla</option>
+                    <option value="fabric">Fabric</option>
+                    <option value="forge">Forge</option>
+                  </select>
+                  <span class="select-caret">▾</span>
+                </div>
+                <p class="field-hint" id="loader-hint" data-i18n="loaderHint">Modlar için Fabric/Forge seç</p>
+              </div>
+
+              <div class="field-group quick-group">
+                <label class="field-label" for="quick-server-select" data-i18n="quickJoin">HIZLI KATIL</label>
+                <div class="input-row">
+                  <div class="select-wrap quick-select">
+                    <select id="quick-server-select" class="input select"></select>
+                    <span class="select-caret">▾</span>
+                  </div>
+                  <button type="button" class="btn-ghost btn-quick" id="btn-quick-join" data-i18n="join">Katıl</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <div class="launch-progress" id="launch-progress" hidden>
+            <div class="launch-progress-head">
+              <div class="launch-progress-title">
+                <span class="spinner" id="progress-spinner"></span>
+                <span id="progress-stage" data-i18n="preparing">Başlatma hazırlanıyor...</span>
+              </div>
+              <div class="launch-progress-pct" id="progress-percent">0%</div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill indeterminate" id="progress-fill"></div>
+            </div>
+            <div class="launch-log-wrap">
+              <button class="log-toggle" id="log-toggle" type="button" data-i18n="showLog">Günlüğü göster ▾</button>
+              <pre class="launch-log" id="launch-log" hidden></pre>
+            </div>
+          </div>
+
+          <div class="info-cards">
+            <div class="info-card">
+              <div class="info-card-icon grass"></div>
+              <div>
+                <p class="info-card-title" data-i18n="lastPlayed">Son oynanan</p>
+                <p class="info-card-value" id="last-played" data-i18n="neverPlayed">Henüz oynanmadı</p>
+              </div>
+            </div>
+            <div class="info-card">
+              <div class="info-card-icon diamond"></div>
+              <div>
+                <p class="info-card-title" data-i18n="gameDir">Oyun dizini</p>
+                <p class="info-card-value mono" id="home-gamedir">~/.minecraft</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VERSIONS PAGE -->
+        <section class="page" id="page-versions">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-i18n="library">KÜTÜPHANE</span></p>
+              <h2 class="page-title" data-i18n="versionsTitle">Sürümler</h2>
+              <p class="page-sub" data-i18n="versionsSub">Bilgisayarındaki yüklü sürümler ve popüler Minecraft sürümleri.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-verify-version" data-tools-label="verifyRepair"></button>
+              <button class="btn-secondary" id="btn-refresh-versions">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                <span data-i18n="refresh">Yenile</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="field-hint" id="verify-status"></p>
+
+          <div class="version-toolbar">
+            <input type="text" id="version-search" class="input" data-i18n-placeholder="searchVersions" placeholder="Sürüm ara (örn. 1.20, 24w07a)" spellcheck="false" />
+            <div class="filter-chips" id="version-filters">
+              <button type="button" class="filter-chip active" data-filter="all" data-i18n="allVersions">Tümü</button>
+              <button type="button" class="filter-chip" data-filter="release" data-i18n="releases">Yayınlar</button>
+              <button type="button" class="filter-chip" data-filter="snapshot" data-i18n="snapshots">Snapshot</button>
+              <button type="button" class="filter-chip" data-filter="installed" data-i18n="installedOnly">Yüklü</button>
+              <button type="button" class="filter-chip" data-filter="favorites" data-i18n="favorites">Favoriler</button>
+            </div>
+          </div>
+
+          <div class="versions-list" id="versions-list"></div>
+          <div class="versions-footer">
+            <button type="button" class="btn-secondary" id="btn-more-versions" hidden data-i18n="showMore">Daha fazla göster</button>
+            <span class="versions-count" id="versions-count"></span>
+          </div>
+          <p class="versions-note">
+            <span class="note-icon">ℹ</span>
+            <span data-i18n="versionsNote">Yüklü sürümler .minecraft/versions klasöründen okunur. 1.20 (veya seçtiğin başka bir sürüm) yüklü değilse OYNA'ya bastığında gerekli dosyalar otomatik indirilir.</span>
+          </p>
+        </section>
+
+        <!-- SERVERS PAGE -->
+        <section class="page" id="page-servers">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-i18n="multiplayer">MULTIPLAYER</span></p>
+              <h2 class="page-title" data-i18n="serversTitle">Sunucular</h2>
+              <p class="page-sub" data-i18n="serversSub">Favori sunucularını kaydet, tek tıkla Minecraft'a katıl.</p>
+            </div>
+            <button class="btn-secondary" id="btn-refresh-server-status" data-i18n="serverStatusRefresh">Durumları yenile</button>
+          </div>
+          <p class="field-hint server-status-summary" id="server-status-summary"></p>
+
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <h3 data-i18n="addServer">Sunucu ekle</h3>
+              <p data-i18n="addServerDesc">Ad, adres ve port bilgisiyle yeni bir sunucu kaydet.</p>
+            </div>
+            <div class="server-form">
+              <input type="text" id="server-name" class="input" data-i18n-placeholder="serverName" placeholder="Sunucu adı" maxlength="48" />
+              <input type="text" id="server-host" class="input" data-i18n-placeholder="serverHost" placeholder="mc.example.com" maxlength="255" spellcheck="false" />
+              <input type="number" id="server-port" class="input port-input" placeholder="25565" min="1" max="65535" value="25565" />
+              <button type="button" class="btn-primary" id="btn-add-server" data-i18n="add">Ekle</button>
+            </div>
+            <p class="field-hint" id="server-form-hint"></p>
+          </div>
+
+          <div class="list-head">
+            <h3 data-i18n="savedServers">Kayıtlı sunucular</h3>
+            <span class="count-badge" id="server-count">0</span>
+          </div>
+          <div class="server-list" id="server-list"></div>
+        </section>
+
+        <!-- WORLDS PAGE -->
+        <section class="page" id="page-worlds">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-tools-label="worldsEyebrow"></span></p>
+              <h2 class="page-title" data-tools-label="worldsTitle"></h2>
+              <p class="page-sub" data-tools-label="worldsSub"></p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-worlds-folder" data-tools-label="openFolder"></button>
+              <button class="btn-secondary" id="btn-worlds-refresh" data-tools-label="refresh"></button>
+            </div>
+          </div>
+          <div class="list-head">
+            <h3 data-tools-label="savedWorlds"></h3>
+            <span class="count-badge" id="world-count">0</span>
+          </div>
+          <div class="world-list" id="world-list"></div>
+        </section>
+
+        <!-- MODS PAGE -->
+        <section class="page" id="page-mods">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-i18n="modding">MODDING</span></p>
+              <h2 class="page-title" data-i18n="modsTitle">Modlar</h2>
+              <p class="page-sub" data-i18n="modsSub">Fabric/Forge kur, Modrinth'ten mod ara ve yerel modlarını yönet.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-import-modpack" data-tools-label="importModpack"></button>
+              <button class="btn-secondary" id="btn-export-modpack" data-tools-label="exportModpack"></button>
+              <button class="btn-secondary" id="btn-open-mods" data-i18n="openModsFolder">Modlar klasörü</button>
+            </div>
+          </div>
+
+          <div class="panel-card loader-card">
+            <div class="panel-card-head">
+              <h3 data-i18n="loaderSetup">Yükleyici kurulumu</h3>
+              <p data-i18n="loaderSetupDesc">Oyunu modlarla başlatmak için bir yükleyici seç ve kur.</p>
+            </div>
+            <div class="loader-setup-row">
+              <div class="select-wrap">
+                <select id="mod-loader-select" class="input select">
+                  <option value="vanilla" data-i18n="vanilla">Vanilla</option>
+                  <option value="fabric">Fabric</option>
+                  <option value="forge">Forge</option>
+                </select>
+                <span class="select-caret">▾</span>
+              </div>
+              <button type="button" class="btn-primary" id="btn-install-loader" data-i18n="installLoader">Yükleyiciyi kur</button>
+              <span class="loader-status" id="loader-status"></span>
+            </div>
+            <p class="field-hint" id="loader-progress"></p>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <h3 data-i18n="findMods">Mod ara (Modrinth)</h3>
+              <p data-i18n="findModsDesc">Seçili sürüm ve yükleyiciye uygun modları bul.</p>
+            </div>
+            <div class="server-form search-form">
+              <input type="text" id="mod-search-input" class="input" data-i18n-placeholder="searchPlaceholder" placeholder="Örn. sodium, jei, shaders" />
+              <select id="mod-search-type" class="input select search-type">
+                <option value="mod">Mod</option>
+                <option value="resourcepack">Kaynak paketi</option>
+                <option value="shader">Shader</option>
+              </select>
+              <button type="button" class="btn-primary" id="btn-search-mods" data-i18n="search">Ara</button>
+            </div>
+            <p class="field-hint" id="mod-search-hint"></p>
+            <div class="mod-results" id="modrinth-results"></div>
+          </div>
+
+          <div class="panel-card" id="mod-updates-card">
+            <div class="panel-card-head">
+              <h3 data-tools-label="modUpdates"></h3>
+              <p data-tools-label="modUpdatesDesc"></p>
+            </div>
+            <div class="setting-actions">
+              <button class="btn-secondary" id="btn-check-mod-updates" data-tools-label="checkModUpdates"></button>
+              <span class="save-status" id="mod-updates-status" role="status"></span>
+            </div>
+            <div class="update-list" id="mod-updates-list"></div>
+          </div>
+
+          <div class="list-head">
+            <h3 data-i18n="installedMods">Kurulu modlar</h3>
+            <span class="count-badge" id="mod-count">0</span>
+          </div>
+          <div class="mod-list" id="mods-list"></div>
+
+          <div class="list-head">
+            <h3 data-tools-label="resourcePacks"></h3>
+            <span class="count-badge" id="resourcepack-count">0</span>
+            <button class="btn-small" id="btn-open-resourcepacks" data-tools-label="openFolder"></button>
+          </div>
+          <div class="pack-list" id="resourcepack-list"></div>
+
+          <div class="list-head">
+            <h3 data-tools-label="shaderPacks"></h3>
+            <span class="count-badge" id="shaderpack-count">0</span>
+            <button class="btn-small" id="btn-open-shaderpacks" data-tools-label="openFolder"></button>
+          </div>
+          <div class="pack-list" id="shaderpack-list"></div>
+        </section>
+
+        <!-- GALLERY PAGE -->
+        <section class="page" id="page-gallery">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-tools-label="galleryEyebrow"></span></p>
+              <h2 class="page-title" data-tools-label="galleryTitle"></h2>
+              <p class="page-sub" data-tools-label="gallerySub"></p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-gallery-folder" data-tools-label="openFolder"></button>
+              <button class="btn-secondary" id="btn-gallery-refresh" data-tools-label="refresh"></button>
+            </div>
+          </div>
+          <div class="list-head">
+            <h3 data-tools-label="galleryShots"></h3>
+            <span class="count-badge" id="gallery-count">0</span>
+          </div>
+          <div class="screenshot-grid" id="screenshot-grid"></div>
+        </section>
+
+        <!-- LOGS PAGE -->
+        <section class="page" id="page-logs">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-tools-label="logsEyebrow"></span></p>
+              <h2 class="page-title" data-tools-label="logsTitle"></h2>
+              <p class="page-sub" data-tools-label="logsSub"></p>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" id="btn-logs-folder" data-tools-label="openFolder"></button>
+              <button class="btn-secondary" id="btn-logs-refresh" data-tools-label="refresh"></button>
+            </div>
+          </div>
+          <div class="logs-layout">
+            <aside class="panel-card logs-side">
+              <p class="mini-label" data-tools-label="latestLog"></p>
+              <div class="log-files" id="log-latest-list"></div>
+              <p class="mini-label spaced" data-tools-label="crashReports"></p>
+              <div class="log-files" id="log-crash-list"></div>
+            </aside>
+            <div class="panel-card logs-main">
+              <div class="log-toolbar">
+                <h3 id="log-title">latest.log</h3>
+                <span class="log-finding" id="log-finding" hidden></span>
+                <button class="btn-small" id="btn-log-copy" data-tools-label="copyLog"></button>
+              </div>
+              <div class="log-findings" id="log-findings"></div>
+              <pre class="log-content" id="log-content"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- PROFILE PAGE -->
+        <section class="page" id="page-profile">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-i18n="playerProfile">OYUNCU PROFİLİ</span></p>
+              <h2 class="page-title" data-i18n="profileTitle">Profil</h2>
+              <p class="page-sub" data-i18n="profileSub">Skin görünümün ve launcher istatistiklerin.</p>
+            </div>
+            <button class="btn-primary" id="skin-toggle" data-i18n="skinStudio" aria-expanded="false" aria-controls="skin-studio">Skin oluştur</button>
+          </div>
+
+          <div id="skin-studio" hidden>
+            <div class="panel-card skin-model">
+              <h3 data-i18n="preview">Önizle</h3>
+              <canvas id="skin-preview" width="360" height="420"></canvas>
+              <label><span data-i18n="rotateSkin">Döndür</span><input id="skin-angle" type="range" min="-180" max="180" value="22" /></label>
+              <p class="field-hint" data-i18n="skinFormat"></p>
+              <button class="btn-primary" id="skin-apply" data-i18n="skinApply">Oyuna uygula</button>
+              <p class="field-hint" id="skin-result" role="status"></p>
+            </div>
+            <div class="panel-card skin-tools">
+              <div class="skin-gallery">
+                <p class="mini-label" data-i18n="skinGallery">Hazır skinler</p>
+                <div class="choice-row" id="skin-gallery">
+                  <button type="button" class="choice active" data-template="steve" data-i18n="gallerySteve">Steve</button>
+                  <button type="button" class="choice" data-template="alex" data-i18n="galleryAlex">Alex</button>
+                  <button type="button" class="choice" data-template="blank" data-i18n="galleryBlank">Boş şablon</button>
+                </div>
+                <p class="field-hint" id="skin-gallery-hint"></p>
+              </div>
+              <div class="skin-selects">
+                <select class="input" id="skin-part" data-i18n-title="bodyPart" aria-label="Bölüm"></select>
+                <select class="input" id="skin-face" data-i18n-title="faceSide" aria-label="Yüz"></select>
+                <select class="input" id="skin-layer" data-i18n-title="skinLayer" aria-label="Katman">
+                  <option data-i18n="baseLayer">Temel</option>
+                  <option data-i18n="outerLayer">Dış katman</option>
+                </select>
+              </div>
+              <div id="skin-brushes" class="choice-row">
+                <button class="choice active" data-tool="pen" data-i18n="pen">Kalem</button>
+                <button class="choice" data-tool="fill" data-i18n="bucket">Doldur</button>
+                <button class="choice" data-tool="pick" data-i18n="pickColor">Renk al</button>
+                <button class="choice" data-tool="erase" data-i18n="erase">Silgi</button>
+                <button class="choice" id="skin-undo" data-i18n-title="undo" aria-label="Geri al">↶</button>
+                <button class="choice" id="skin-redo" data-i18n-title="redo" aria-label="Yinele">↷</button>
+              </div>
+              <div class="skin-work"><canvas id="skin-grid" width="288" height="288"></canvas></div>
+              <div id="skin-palette"><input type="color" id="skin-color" value="#58c7db" data-i18n-title="skinColor" aria-label="Renk" /></div>
+              <div class="choice-row">
+                <input type="file" id="skin-file" accept="image/png" hidden />
+                <button class="btn-secondary" id="skin-import" data-i18n="importSkin">PNG aç</button>
+                <button class="btn-secondary" id="skin-reset" data-i18n="reset">Varsayılana dön</button>
+                <button class="btn-primary" id="skin-export" data-i18n="exportSkin">PNG kaydet</button>
+              </div>
+              <div class="skin-library">
+                <p class="mini-label" data-tools-label="skinLibrary"></p>
+                <div class="choice-row">
+                  <button type="button" class="btn-secondary" id="skin-library-save" data-tools-label="saveToLibrary"></button>
+                </div>
+                <div class="skin-library-list" id="skin-library-list"></div>
+              </div>
+              <p class="field-hint" id="skin-feedback" role="status"></p>
+            </div>
+          </div>
+          <div class="profile-layout">
+            <div class="panel-card skin-card">
+              <div class="panel-card-head">
+                <h3 data-i18n="skin">Skin</h3>
+                <p data-i18n="skinDesc">Oyuncu adına göre skin önizlemesi.</p>
+              </div>
+              <div class="skin-preview">
+                <img id="profile-skin-img" src="https://mc-heads.net/body/Steve/180" alt="Skin önizlemesi" />
+              </div>
+              <div class="input-row">
+                <input type="text" id="skin-name-input" class="input" placeholder="Steve" maxlength="16" spellcheck="false" />
+                <button type="button" class="btn-ghost" id="btn-skin-preview" data-i18n="preview">Önizle</button>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-card">
+                <p class="stat-label" data-i18n="totalLaunches">Toplam başlatma</p>
+                <p class="stat-value" id="stat-launches">0</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label" data-i18n="totalPlaytime">Toplam oyun süresi</p>
+                <p class="stat-value" id="stat-playtime">0 dk</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label" data-i18n="lastSession">Son oturum</p>
+                <p class="stat-value" id="stat-session">0 dk</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label" data-i18n="favoriteVersion">Sürüm</p>
+                <p class="stat-value" id="stat-version">1.20</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS PAGE -->
+        <section class="page" id="page-settings">
+          <div class="page-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-i18n="configuration">YAPILANDIRMA</span></p>
+              <h2 class="page-title" data-i18n="settingsTitle">Ayarlar</h2>
+              <p class="page-sub" data-i18n="settingsSub">Launcher, oyun ve güncelleme ayarlarını buradan düzenle.</p>
+            </div>
+            <button class="btn-secondary" id="btn-reset-settings" data-i18n="reset">Varsayılana dön</button>
+          </div>
+
+          <div class="settings-nav">
+            <button class="choice active" data-section="general" data-i18n="general">Genel</button>
+            <button class="choice" data-section="runtime" data-i18n="runtime">Java ve bellek</button>
+            <button class="choice" data-section="game" data-i18n="gameOptionsTitle">Oyun ayarları</button>
+            <button class="choice" data-section="updates" data-i18n="updateTitle">Otomatik güncelleme</button>
+            <button class="choice" data-section="backup" data-i18n="backupTab">Yedekleme</button>
+            <button class="choice" data-section="diagnostics" data-i18n="diagTab">Tanılama</button>
+          </div>
+          <div class="settings-grid" data-view="general">
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="ramTitle">Bellek (RAM)</h3>
+                  <p class="setting-desc" data-i18n="ramDesc">Minecraft'a ayrılacak maksimum bellek.</p>
+                </div>
+                <div class="setting-value-badge" id="ram-setting-value">2048 MB</div>
+              </div>
+              <div class="setting-body">
+                <input type="range" id="ram-slider" class="slider" min="1024" max="8192" step="512" value="2048" />
+                <div class="slider-scale">
+                  <span>1 GB</span><span>2</span><span>4</span><span>6</span><span>8 GB</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="gameDirTitle">Oyun dizini</h3>
+                  <p class="setting-desc" data-i18n="gameDirDesc">.minecraft klasörünün konumu.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="input-row">
+                  <input type="text" id="gamedir-input" class="input mono" placeholder="C:\Users\...\AppData\Roaming\.minecraft" />
+                  <button class="btn-ghost" id="btn-browse-gamedir" data-i18n="browse">Gözat</button>
+                  <button class="btn-ghost" id="btn-open-gamedir" data-i18n-title="openFolder" title="Klasörü aç">Aç</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l3 3-3 3"/><path d="M13 15h3"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="javaTitle">Java yolu</h3>
+                  <p class="setting-desc" data-i18n="javaDesc">Minecraft için Java yolu (javaw.exe).</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="input-row">
+                  <input type="text" id="java-input" class="input mono" data-i18n-placeholder="javaPlaceholder" placeholder="Otomatik (Minecraft sürümüne göre)" />
+                  <button class="btn-ghost" id="btn-browse-java" data-i18n="browse">Gözat</button>
+                </div>
+                <p class="field-hint" data-i18n="javaHint">Boş bırakırsan gerekli Java sürümü otomatik seçilir. Eksikse launcher klasörüne indirilir.</p>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M9 8h6M9 12h4"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-tools-label="javaRuntimes"></h3>
+                  <p class="setting-desc" data-tools-label="javaRuntimesDesc"></p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="runtime-list" id="java-runtime-list"></div>
+                <div class="setting-actions">
+                  <button class="btn-ghost" id="btn-java-open" data-tools-label="openFolder"></button>
+                  <button class="btn-secondary" id="btn-java-download" data-tools-label="downloadJava"></button>
+                </div>
+                <p class="field-hint" id="java-status"></p>
+              </div>
+            </div>
+
+            <dialog class="wizard" id="screenshot-viewer" aria-label="Ekran görüntüsü">
+              <div class="panel-card-head viewer-head">
+                <h3 id="screenshot-viewer-title">Screenshot</h3>
+                <button type="button" class="btn-small" id="screenshot-viewer-close" data-tools-label="close"></button>
+              </div>
+              <img id="screenshot-viewer-img" class="viewer-img" alt="Ekran görüntüsü" />
+            </dialog>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-tools-label="perfTitle"></h3>
+                  <p class="setting-desc" data-tools-label="perfDesc"></p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="choice-row" id="perf-presets">
+                  <button type="button" class="choice" data-perf="fps" data-tools-label="perfFps"></button>
+                  <button type="button" class="choice" data-perf="lowmem" data-tools-label="perfLowMem"></button>
+                  <button type="button" class="choice" data-perf="default" data-tools-label="perfDefault"></button>
+                </div>
+                <div class="input-row">
+                  <input type="text" id="jvm-args-input" class="input mono" placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" spellcheck="false" autocomplete="off" />
+                  <button class="btn-secondary" id="btn-apply-jvm" data-tools-label="apply"></button>
+                </div>
+                <p class="field-hint" id="jvm-args-status" role="status"></p>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="appearanceTitle">Tema ve dil</h3>
+                  <p class="setting-desc" data-i18n="appearanceDesc">Arayüzün rengini ve dilini seç.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <p class="mini-label" data-i18n="theme">TEMA</p>
+                <div class="choice-row" id="theme-choices">
+                  <button type="button" class="choice active" data-theme="blue"><span class="swatch blue"></span><span data-i18n="themeBlue">Ocean Blue</span></button>
+                  <button type="button" class="choice" data-theme="green"><span class="swatch green"></span><span data-i18n="themeGreen">Emerald</span></button>
+                  <button type="button" class="choice" data-theme="purple"><span class="swatch purple"></span><span data-i18n="themePurple">Amethyst</span></button>
+                  <button type="button" class="choice" data-theme="crimson"><span class="swatch crimson"></span><span data-i18n="themeCrimson">Crimson</span></button>
+                  <button type="button" class="choice" data-theme="custom"><span class="swatch custom"></span><span data-tools-label="themeCustom"></span></button>
+                </div>
+                <div class="custom-theme" id="custom-theme-editor" hidden>
+                  <label class="mini-field"><span data-tools-label="accentColor"></span><input type="color" id="custom-accent" class="color-input" value="#86c064" /></label>
+                  <label class="mini-field"><span data-tools-label="bgColor"></span><input type="color" id="custom-bg" class="color-input" value="#141413" /></label>
+                  <label class="mini-field"><span data-tools-label="panelColor"></span><input type="color" id="custom-panel" class="color-input" value="#232220" /></label>
+                  <label class="mini-field"><span data-tools-label="railColor"></span><input type="color" id="custom-rail" class="color-input" value="#1c1b1a" /></label>
+                  <button type="button" class="btn-ghost" id="custom-theme-reset" data-tools-label="resetTheme"></button>
+                </div>
+                <p class="mini-label spaced" data-i18n="uiLanguage">ARAYÜZ DİLİ</p>
+                <div class="choice-row" id="language-choices">
+                  <button type="button" class="choice active" data-lang="tr">Türkçe</button>
+                  <button type="button" class="choice" data-lang="en">English</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="gameOptionsTitle">Oyun ayarları</h3>
+                  <p class="setting-desc" data-i18n="gameOptionsDesc">Minecraft options.txt değerlerini düzenle.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="options-grid">
+                  <label class="mini-field"><span data-i18n="renderDistance">Görüntü mesafesi</span><select id="opt-render" class="input select"><option>8</option><option>12</option><option>16</option><option>24</option><option>32</option></select></label>
+                  <label class="mini-field"><span data-i18n="fov">Görüş alanı</span><input id="opt-fov" class="input" type="number" min="30" max="110" value="70" /></label>
+                  <label class="mini-field"><span data-i18n="guiScale">GUI ölçeği</span><select id="opt-gui" class="input select"><option value="0">Otomatik</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+                  <label class="mini-field"><span data-i18n="sensitivity">Hassasiyet</span><input id="opt-sensitivity" class="input" type="number" min="0.01" max="10" step="0.01" value="0.5" /></label>
+                  <label class="mini-field"><span data-i18n="gameLanguage">Oyun dili</span><select id="opt-lang" class="input select"><option value="tr_tr">Türkçe</option><option value="en_us">English</option></select></label>
+                </div>
+                <label class="toggle-row">
+                  <span class="toggle-label" data-i18n="fullscreen">Tam ekran</span>
+                  <span class="toggle"><input type="checkbox" id="opt-fullscreen" /><span class="toggle-ui"></span></span>
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-label" data-i18n="vsync">Dikey senkronizasyon</span>
+                  <span class="toggle"><input type="checkbox" id="opt-vsync" checked /><span class="toggle-ui"></span></span>
+                </label>
+                <div class="setting-actions">
+                  <button class="btn-ghost" id="btn-load-options" data-i18n="load">Oku</button>
+                  <button class="btn-primary" id="btn-save-options" data-i18n="save">Kaydet</button>
+                  <span class="save-status" id="options-status"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="updateTitle">Otomatik güncelleme</h3>
+                  <p class="setting-desc" data-i18n="updateDesc">Güncelleme bildirimi için manifest adresi.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="input-row">
+                  <input type="text" id="update-url" class="input mono" data-i18n-placeholder="updatePlaceholder" placeholder="https://.../latest.json" />
+                </div>
+                <div class="input-row channel-row">
+                  <label class="field-label" for="update-channel" data-tools-label="updateChannel"></label>
+                  <select id="update-channel" class="input select">
+                    <option value="stable" data-tools-label="channelStable"></option>
+                    <option value="beta" data-tools-label="channelBeta"></option>
+                  </select>
+                </div>
+                <label class="toggle-row">
+                  <span class="toggle-label" data-i18n="autoUpdate">Açılışta otomatik kontrol et</span>
+                  <span class="toggle"><input type="checkbox" id="auto-update-toggle" checked /><span class="toggle-ui"></span></span>
+                </label>
+                <p class="field-hint" data-i18n="updateHint">latest.json: { "version", "url", "sha256", "notes" }</p>
+                <p class="field-hint" id="update-mode-note"></p>
+                <div class="setting-actions">
+                  <button class="btn-ghost" id="btn-check-update" data-i18n="checkUpdate">Kontrol et</button>
+                  <button class="btn-primary" id="btn-download-update" data-i18n="updateNow">Güncelle</button>
+                </div>
+                <div class="update-progress" id="update-progress" hidden>
+                  <div class="progress-track"><div class="progress-fill indeterminate" id="update-fill"></div></div>
+                  <p class="field-hint" id="update-status"></p>
+                </div>
+                <p class="field-hint" id="update-notes"></p>
+              </div>
+            </div>
+
+            <div class="setting-card" data-settings-card="backup">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 5v5h8V5M8 19v-5h8v5"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="backupTitle">Yedekle ve geri yükle</h3>
+                  <p class="setting-desc" data-i18n="backupDesc">Dünyaları, modları, ayarları ve skini tek ZIP dosyasında sakla.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <p class="field-hint" data-i18n="backupNote"></p>
+                <label class="toggle-row">
+                  <span class="toggle-label" data-tools-label="autoBackupLaunch"></span>
+                  <span class="toggle"><input type="checkbox" id="auto-backup-toggle" /><span class="toggle-ui"></span></span>
+                </label>
+                <div class="setting-actions">
+                  <button class="btn-primary" id="backup-create" data-i18n="backupCreate">Yedek al</button>
+                  <button class="btn-secondary" id="backup-restore" data-i18n="backupRestore">Yedeği geri yükle</button>
+                  <span class="save-status" id="backup-status" role="status"></span>
+                </div>
+                <div class="auto-backup-head">
+                  <span class="mini-label" data-tools-label="autoBackupsTitle"></span>
+                  <button class="btn-small" id="btn-auto-backup-refresh" data-tools-label="refresh"></button>
+                </div>
+                <div class="auto-backup-list" id="auto-backup-list"></div>
+              </div>
+            </div>
+
+            <div class="setting-card" data-settings-card="diagnostics">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="diagTitle">Tanılama paneli</h3>
+                  <p class="setting-desc" data-i18n="diagDesc">Java, istemci, modlar ve günlüklerle ilgili hızlı kontroller.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <div class="diag-summary" id="diag-info"></div>
+                <div class="diag-checks" id="diag-checks"></div>
+                <div class="setting-actions">
+                  <button class="btn-ghost" id="diag-refresh" data-i18n="diagRefresh">Yenile</button>
+                  <button class="btn-secondary" id="diag-copy" data-i18n="diagCopy">Raporu kopyala</button>
+                  <button class="btn-secondary" id="diag-save" data-i18n="diagSave">Raporu kaydet</button>
+                  <button class="btn-ghost" id="diag-open-logs" data-i18n="diagOpenLogs">Log klasörünü aç</button>
+                  <span class="save-status" id="diag-status" role="status"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-header">
+                <div class="setting-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+                </div>
+                <div>
+                  <h3 class="setting-title" data-i18n="behaviorTitle">Davranış</h3>
+                  <p class="setting-desc" data-i18n="behaviorDesc">Launcher tercihleri.</p>
+                </div>
+              </div>
+              <div class="setting-body">
+                <label class="toggle-row">
+                  <span class="toggle-label" data-i18n="keepOpen">Başlatmadan sonra launcher'ı açık tut</span>
+                  <span class="toggle"><input type="checkbox" id="keep-open-toggle" checked /><span class="toggle-ui"></span></span>
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-label" data-i18n="turkishGame">Minecraft'ı Türkçe başlat <span class="toggle-hint">(dil: tr_tr)</span></span>
+                  <span class="toggle"><input type="checkbox" id="turkish-toggle" checked /><span class="toggle-ui"></span></span>
+                </label>
+                <div class="setting-actions">
+                  <button class="btn-primary" id="btn-save-settings" data-i18n="saveSettings">Ayarları kaydet</button>
+                  <span class="save-status" id="save-status"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </main>
+    </div>
+
+    <dialog id="presets">
+      <div class="list-head"><h3 data-i18n="presets">Profiller</h3><button id="presets-close" data-i18n-title="winClose" aria-label="Kapat">×</button></div>
+      <p id="preset-summary"></p>
+      <form id="preset-form" class="input-row">
+        <input class="input" id="preset-name" maxlength="32" required data-i18n-placeholder="presetName" />
+        <button class="btn-primary" data-i18n="save">Kaydet</button>
+      </form>
+      <div id="preset-list"></div>
+    </dialog>
+    <!-- First run wizard -->
+    <dialog id="setup-wizard" class="wizard">
+      <div class="wizard-head">
+        <p class="eyebrow"><span class="eyebrow-line"></span><span class="eyebrow-text" data-tools-label="wizardEyebrow"></span></p>
+        <h3 data-tools-label="wizardTitle"></h3>
+        <p class="field-hint" data-tools-label="wizardSub"></p>
+      </div>
+      <div class="wizard-steps">
+        <div class="wizard-step" data-step="1">
+          <label class="field-label" for="wizard-username" data-tools-label="wizardStepAccount"></label>
+          <input class="input" id="wizard-username" maxlength="16" spellcheck="false" autocomplete="off" />
+          <p class="field-hint" data-tools-label="wizardAccountHint"></p>
+        </div>
+        <div class="wizard-step" data-step="2" hidden>
+          <label class="field-label" for="wizard-version" data-tools-label="wizardStepVersion"></label>
+          <select class="input select" id="wizard-version"></select>
+          <p class="field-hint" data-tools-label="wizardVersionHint"></p>
+        </div>
+        <div class="wizard-step" data-step="3" hidden>
+          <label class="field-label" for="wizard-ram" data-tools-label="wizardStepRam"></label>
+          <input type="range" class="slider" id="wizard-ram" min="1024" max="8192" step="512" value="2048" />
+          <p class="field-hint" id="wizard-ram-label">2048 MB</p>
+        </div>
+      </div>
+      <div class="wizard-actions">
+        <button type="button" class="btn-ghost" id="wizard-skip" data-tools-label="skip"></button>
+        <span class="wizard-dots" id="wizard-dots"></span>
+        <button type="button" class="btn-ghost" id="wizard-back" data-tools-label="back"></button>
+        <button type="button" class="btn-primary" id="wizard-next" data-tools-label="next"></button>
+      </div>
+    </dialog>
+
+    <!-- Toast / modal area -->
+    <div class="modal-backdrop" id="modal-backdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-header">
+          <div class="modal-icon" id="modal-icon">!</div>
+          <h3 class="modal-title" id="modal-title">Bilgi</h3>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-actions">
+          <button class="btn-primary" id="modal-close" data-i18n="ok">Tamam</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="landscape.js"></script>
+  <script src="i18n.js"></script>
+  <script src="renderer.js"></script>
+  <script src="extras.js"></script>
+  <script src="skin.js"></script>
+  <script src="tools.js"></script>
+</body>
+</html>
