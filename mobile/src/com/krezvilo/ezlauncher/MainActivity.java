@@ -1,13 +1,21 @@
 package com.krezvilo.ezlauncher;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,7 +24,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -27,13 +34,20 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
+import java.util.Map;
 
 /**
- * EZ LAUNCHER Mobil — site içeriği + masaüstü Companion (İkinci Ekran) istemcisi.
+ * EZ LAUNCHER Mobil 2.0 — bağımsız launcher kabuğu.
+ * Hesap, sürüm listesi, sunucular, Modrinth mod arama ve site tek uygulamada.
+ * Minecraft Java oyun motorunu içermez; oyunu başlatmak için PojavLauncher / Fold Craft Launcher gibi
+ * harici bir Android Java launcher'a yönlendirir.
  */
 public class MainActivity extends Activity {
     private static final int C_BG = 0xFF141413;
@@ -46,99 +60,78 @@ public class MainActivity extends Activity {
     private static final int C_MUTED = 0xFFA09C94;
     private static final int C_DANGER = 0xFFD9534F;
     private static final int C_INPUT = 0xFF171615;
+    private static final int C_BORDER = 0xFF000000;
     private static final String SITE_URL = "https://krezvilo.com.tr/launcher/";
-    private static final String APP_VERSION = "1.0.0";
-
-    private FrameLayout content;
-    private final TextView[] tabButtons = new TextView[3];
-    private int currentTab = 0;
-
-    private WebView webView;
-    private View siteView;
-    private View companionView;
-    private View aboutView;
+    private static final String MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+    private static final String MANIFEST_FALLBACK = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
+    private static final String MODRINTH_URL = "https://api.modrinth.com/v2/search";
+    private static final String SERVER_STATUS_URL = "https://api.mcsrvstat.us/3/";
+    private static final String UA = "EZLauncherMobile/2.0.0 (+https://krezvilo.com.tr)";
+    private static final String APP_VERSION = "2.0.0";
+    private static final String[] TAB_LABELS = {"Ana Sayfa", "Sürümler", "Sunucular", "Modlar", "Site"};
+    private static final String[][] EXTERNAL_LAUNCHERS = {
+            {"net.kdt.pojavlaunch", "PojavLauncher", "https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"},
+            {"com.foldcraftlauncher.mcjty", "Fold Craft Launcher", "https://github.com/FCL-Team/FoldCraftLauncher/releases/latest"},
+            {"com.foldcraftlauncher", "Fold Craft Launcher", "https://github.com/FCL-Team/FoldCraftLauncher/releases/latest"},
+    };
+    private static final String[][] DEFAULT_SERVERS = {
+            {"Wynncraft", "play.wynncraft.com"},
+            {"CubeCraft", "play.cubecraft.net"},
+            {"2b2t", "connect.2b2t.org"},
+            {"Minehut", "minehut.com"},
+            {"PikaNetwork", "play.pika-network.net"},
+            {"DonutSMP", "donutsmp.net"},
+    };
 
     private SharedPreferences prefs;
-    private CompanionClient client;
-    private boolean connected = false;
-    private boolean connecting = false;
+    private FrameLayout content;
+    private final TextView[] tabButtons = new TextView[TAB_LABELS.length];
+    private final View[] tabViews = new View[TAB_LABELS.length];
+    private int currentTab = 0;
 
-    private EditText hostInput;
-    private EditText portInput;
-    private EditText pinInput;
-    private Button connectBtn;
-    private TextView connStatus;
+    // Ana sayfa
+    private TextView tvHomeAccount;
+    private TextView tvHomeAccountType;
+    private TextView tvHomeVersion;
+    private TextView tvHomeVersionMeta;
+    private TextView tvHomeLauncher;
+    private Button btnPlay;
 
-    private TextView tvPlayer;
-    private TextView tvCoords;
-    private TextView tvHealth;
-    private TextView tvFood;
-    private TextView tvDim;
-    private TextView tvDeaths;
-    private TextView tvWorld;
-    private TextView tvPerf;
+    // Sürümler
+    private LinearLayout versionsList;
+    private EditText versionSearch;
+    private TextView versionsStatus;
+    private final JSONArray versionsData = new JSONArray();
+    private String latestRelease = "";
+    private String latestSnapshot = "";
+    private String versionFilter = "release";
+    private boolean versionsLoading = false;
+    private boolean versionsLoaded = false;
+    private final TextView[] versionFilterChips = new TextView[4];
 
-    private TextView shareCode;
-    private TextView shareInfo;
-    private LinearLayout notesList;
-    private TextView notesCount;
-    private EditText noteInput;
-    private LinearLayout sessionsList;
+    // Sunucular
+    private LinearLayout serversList;
+    private EditText serverNameInput;
+    private EditText serverIpInput;
+    private final Map<String, String> serverStatus = new HashMap<>();
 
-    private JSONArray notes = new JSONArray();
-    private JSONArray sessions = new JSONArray();
-    private boolean renderingNotes = false;
+    // Modlar
+    private LinearLayout modsList;
+    private EditText modsSearch;
+    private TextView modsStatus;
+    private boolean modsLoading = false;
+    private boolean modsLoaded = false;
+
+    // Site
+    private WebView webView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("ez_mobile", MODE_PRIVATE);
+        prefs = getSharedPreferences("ez_mobile_v2", MODE_PRIVATE);
         setContentView(buildRoot());
-        client = new CompanionClient(new CompanionClient.Callback() {
-            @Override public void onConnected() { runOnUiThread(() -> setConnStatus("PIN doğrulanıyor…", C_MUTED)); }
-            @Override public void onAuth(boolean ok, JSONObject snapshot, String error, int attemptsLeft) {
-                runOnUiThread(() -> {
-                    if (ok) {
-                        connecting = false;
-                        connected = true;
-                        connectBtn.setText("Bağlantıyı Kes");
-                        setConnStatus("Bağlandı · PIN doğrulandı", C_GREEN_LIGHT);
-                        applySnapshot(snapshot);
-                    } else {
-                        connecting = false;
-                        connected = false;
-                        connectBtn.setText("Bağlan");
-                        setConnStatus("PIN hatalı. Kalan deneme: " + attemptsLeft, C_DANGER);
-                    }
-                });
-            }
-            @Override public void onSnapshot(JSONObject snapshot) { runOnUiThread(() -> applySnapshot(snapshot)); }
-            @Override public void onState(JSONObject state) { runOnUiThread(() -> applyState(state)); }
-            @Override public void onShare(JSONObject share) { runOnUiThread(() -> applyShare(share)); }
-            @Override public void onNotes(JSONArray list) { runOnUiThread(() -> { notes = list; renderNotes(); }); }
-            @Override public void onSessions(JSONArray list) { runOnUiThread(() -> { sessions = list; renderSessions(); }); }
-            @Override public void onClosed(String reason) {
-                runOnUiThread(() -> {
-                    connecting = false;
-                    if (connected) setConnStatus("Bağlantı kapandı. Yeniden bağlanabilirsin.", C_MUTED);
-                    connected = false;
-                    connectBtn.setText("Bağlan");
-                });
-            }
-            @Override public void onError(String message) {
-                runOnUiThread(() -> {
-                    if (client != null && client.isAuthed()) {
-                        Toast.makeText(MainActivity.this, "Hata: " + message, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    connecting = false;
-                    connected = false;
-                    connectBtn.setText("Bağlan");
-                    setConnStatus("Bağlanamadı: " + message, C_DANGER);
-                });
-            }
-        });
         showTab(0);
+        loadVersions(false);
     }
 
     // ---------- Tema yardımcıları ----------
@@ -170,7 +163,7 @@ public class MainActivity extends Activity {
         b.setTextSize(13);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackground(box(primary ? C_GREEN : 0xFF2E2C29, 3, primary ? 0xFF000000 : 0xFF3A3835));
+        b.setBackground(box(primary ? C_GREEN : 0xFF2E2C29, 3, primary ? C_BORDER : 0xFF3A3835));
         b.setPadding(dp(14), dp(8), dp(14), dp(8));
         b.setMinHeight(dp(40));
         b.setStateListAnimator(null);
@@ -185,7 +178,7 @@ public class MainActivity extends Activity {
         e.setTextSize(14);
         e.setInputType(inputType);
         e.setSingleLine(true);
-        e.setBackground(box(C_INPUT, 3, 0xFF000000));
+        e.setBackground(box(C_INPUT, 3, C_BORDER));
         e.setPadding(dp(10), dp(9), dp(10), dp(9));
         return e;
     }
@@ -193,13 +186,13 @@ public class MainActivity extends Activity {
     private LinearLayout card(String title) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(box(C_PANEL, 4, 0xFF000000));
+        card.setBackground(box(C_PANEL, 4, C_BORDER));
         card.setPadding(dp(14), dp(12), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, 0, 0, dp(12));
         card.setLayoutParams(lp);
         if (title != null) {
-            TextView t = text(title, 13, C_GREEN_LIGHT, true);
+            TextView t = text(title, 12, C_GREEN_LIGHT, true);
             t.setAllCaps(true);
             t.setLetterSpacing(0.08f);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -209,17 +202,27 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    private TextView addInfoRow(LinearLayout parent, String label) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(4), 0, dp(4));
-        TextView l = text(label, 12, C_MUTED, false);
-        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView v = text("—", 13, C_TEXT, true);
-        v.setGravity(Gravity.END);
-        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
-        parent.addView(row);
-        return v;
+    private ScrollView scrollColumn(LinearLayout col) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(C_BG);
+        scroll.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private LinearLayout pageColumn() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(14), dp(14), dp(14), dp(26));
+        return col;
+    }
+
+    private void addTitle(LinearLayout col, String title, String subtitle) {
+        col.addView(text(title, 24, C_TEXT, true));
+        TextView sub = text(subtitle, 12, C_MUTED, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(2), 0, dp(14));
+        col.addView(sub, lp);
     }
 
     // ---------- Kök ve sekmeler ----------
@@ -235,12 +238,12 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(C_RAIL);
         nav.setPadding(dp(4), dp(4), dp(4), dp(4));
-        String[] labels = {"Site", "İkinci Ekran", "Hakkında"};
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < TAB_LABELS.length; i++) {
             final int index = i;
-            TextView b = text(labels[i], 12, C_MUTED, true);
+            TextView b = text(TAB_LABELS[i], 10.5f, C_MUTED, true);
             b.setGravity(Gravity.CENTER);
             b.setPadding(0, dp(12), 0, dp(12));
+            b.setSingleLine(true);
             b.setOnClickListener(v -> showTab(index));
             tabButtons[i] = b;
             nav.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -252,25 +255,802 @@ public class MainActivity extends Activity {
     private void showTab(int index) {
         currentTab = index;
         content.removeAllViews();
-        View view;
-        if (index == 0) {
-            if (siteView == null) siteView = buildSiteView();
-            view = siteView;
-        } else if (index == 1) {
-            if (companionView == null) companionView = buildCompanionView();
-            view = companionView;
-        } else {
-            if (aboutView == null) aboutView = buildAboutView();
-            view = aboutView;
+        if (tabViews[index] == null) {
+            if (index == 0) tabViews[index] = buildHomeView();
+            else if (index == 1) tabViews[index] = buildVersionsView();
+            else if (index == 2) tabViews[index] = buildServersView();
+            else if (index == 3) tabViews[index] = buildModsView();
+            else tabViews[index] = buildSiteView();
         }
-        content.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(tabViews[index], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         for (int i = 0; i < tabButtons.length; i++) {
             tabButtons[i].setTextColor(i == index ? C_GREEN_LIGHT : C_MUTED);
-            tabButtons[i].setBackground(i == index ? box(C_PANEL, 3, 0xFF000000) : null);
+            tabButtons[i].setBackground(i == index ? box(C_PANEL, 3, C_BORDER) : null);
+        }
+        if (index == 1) {
+            loadVersions(false);
+            renderVersions();
+        } else if (index == 2) {
+            renderServers();
+        } else if (index == 3 && !modsLoaded && !modsLoading) {
+            searchMods("");
+        } else if (index == 0) {
+            updateHome();
         }
     }
 
-    // ---------- Site sekmesi ----------
+    // ---------- Ana sayfa ----------
+    private View buildHomeView() {
+        LinearLayout col = pageColumn();
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("EZ LAUNCHER", 26, C_TEXT, true);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView badge = text("MOBİL " + APP_VERSION, 10, Color.WHITE, true);
+        badge.setBackground(box(C_GREEN, 3, C_BORDER));
+        badge.setPadding(dp(8), dp(4), dp(8), dp(4));
+        head.addView(badge);
+        col.addView(head);
+        TextView sub = text("Bağımsız mobil launcher kabuğu · hesap, sürüm, sunucu, mod ve site tek yerde.", 12, C_MUTED, false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(0, dp(3), 0, dp(14));
+        col.addView(sub, slp);
+
+        // Hesap kartı
+        LinearLayout acc = card("Hesap");
+        LinearLayout accRow = new LinearLayout(this);
+        accRow.setOrientation(LinearLayout.HORIZONTAL);
+        accRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout accCol = new LinearLayout(this);
+        accCol.setOrientation(LinearLayout.VERTICAL);
+        tvHomeAccount = text("—", 18, C_TEXT, true);
+        tvHomeAccountType = text("Çevrimdışı", 11, C_GREEN_LIGHT, true);
+        accCol.addView(tvHomeAccount);
+        accCol.addView(tvHomeAccountType);
+        accRow.addView(accCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button accBtn = button("Değiştir", false);
+        accBtn.setOnClickListener(v -> showAccountDialog());
+        accRow.addView(accBtn);
+        acc.addView(accRow);
+        TextView accHint = text("Microsoft hesabı için harici Java launcher (PojavLauncher) içinden giriş yapılır.", 11, C_MUTED, false);
+        LinearLayout.LayoutParams ahlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ahlp.setMargins(0, dp(8), 0, 0);
+        acc.addView(accHint, ahlp);
+        col.addView(acc);
+
+        // Sürüm kartı
+        LinearLayout ver = card("Seçili Sürüm");
+        LinearLayout verRow = new LinearLayout(this);
+        verRow.setOrientation(LinearLayout.HORIZONTAL);
+        verRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout verCol = new LinearLayout(this);
+        verCol.setOrientation(LinearLayout.VERTICAL);
+        tvHomeVersion = text("—", 18, C_TEXT, true);
+        tvHomeVersionMeta = text("Sürüm listesi yükleniyor…", 11, C_MUTED, false);
+        verCol.addView(tvHomeVersion);
+        verCol.addView(tvHomeVersionMeta);
+        verRow.addView(verCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button verBtn = button("Sürüm Seç", false);
+        verBtn.setOnClickListener(v -> showTab(1));
+        verRow.addView(verBtn);
+        ver.addView(verRow);
+        col.addView(ver);
+
+        // Oyna kartı
+        LinearLayout play = card("Oyunu Başlat");
+        btnPlay = button("OYNA", true);
+        btnPlay.setTextSize(18);
+        btnPlay.setMinHeight(dp(56));
+        btnPlay.setOnClickListener(v -> handlePlay());
+        play.addView(btnPlay, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tvHomeLauncher = text("Harici Java launcher kontrol ediliyor…", 12, C_TEXT, true);
+        LinearLayout.LayoutParams lplp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lplp.setMargins(0, dp(10), 0, 0);
+        play.addView(tvHomeLauncher, lplp);
+        TextView playHint = text("EZ LAUNCHER oyun motorunu içermez. OYNA'ya bastığında hesap adın panoya kopyalanır ve telefondaki PojavLauncher / Fold Craft Launcher açılır; oyunu oradan başlatırsın.", 11, C_MUTED, false);
+        LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        phlp.setMargins(0, dp(6), 0, 0);
+        play.addView(playHint, phlp);
+        col.addView(play);
+
+        // Site kartı
+        LinearLayout site = card("Krezvilo & Site");
+        LinearLayout siteRow = new LinearLayout(this);
+        siteRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button openSite = button("Siteyi Aç", true);
+        openSite.setOnClickListener(v -> showTab(4));
+        siteRow.addView(openSite, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button dlWin = button("Windows Launcher", false);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        dlp.setMargins(dp(8), 0, 0, 0);
+        dlWin.setOnClickListener(v -> {
+            showTab(4);
+            if (webView != null) webView.loadUrl("https://krezvilo.com.tr/launcher/#indir");
+        });
+        siteRow.addView(dlWin, dlp);
+        site.addView(siteRow);
+        col.addView(site);
+
+        // Bilgi kartı
+        LinearLayout info = card("Hakkında");
+        info.addView(text("Sürüm " + APP_VERSION + " · Android 6.0+ · Bağımsız launcher kabuğu\n\n• Sürüm listesi Mojang'ın resmî manifestinden gelir.\n• Mod arama Modrinth API'sini kullanır.\n• Sunucu durumu mcsrvstat.us üzerinden sorgulanır.\n• Oyunu telefonda çalıştırmak için PojavLauncher veya Fold Craft Launcher gerekir.", 12, C_TEXT, false));
+        LinearLayout linkRow = new LinearLayout(this);
+        linkRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lrlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lrlp.setMargins(0, dp(10), 0, 0);
+        Button gh = button("GitHub", false);
+        gh.setTextSize(12);
+        gh.setOnClickListener(v -> openUrl("https://github.com/omererenhamurcu55-ai/ez-launcher"));
+        linkRow.addView(gh, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button pojav = button("PojavLauncher", false);
+        pojav.setTextSize(12);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        plp.setMargins(dp(8), 0, 0, 0);
+        pojav.setOnClickListener(v -> openUrl("https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"));
+        linkRow.addView(pojav, plp);
+        info.addView(linkRow, lrlp);
+        col.addView(info);
+
+        updateHome();
+        return scrollColumn(col);
+    }
+
+    private void updateHome() {
+        String account = prefs.getString("account_name", "");
+        if (tvHomeAccount != null) tvHomeAccount.setText(account.isEmpty() ? "Hesap eklenmedi" : account);
+        if (tvHomeAccountType != null) tvHomeAccountType.setText(account.isEmpty() ? "Değiştirmek için dokun" : "Çevrimdışı hesap");
+        String selected = prefs.getString("selected_version", "");
+        if (tvHomeVersion != null) tvHomeVersion.setText(selected.isEmpty() ? "—" : selected);
+        if (tvHomeVersionMeta != null) {
+            String type = prefs.getString("selected_version_type", "");
+            String rel = latestRelease;
+            if (selected.isEmpty()) {
+                tvHomeVersionMeta.setText(versionsLoaded ? "Sürüm seçmek için Sürümler sekmesini aç" : "Sürüm listesi yükleniyor…");
+            } else {
+                String typeLabel = "release".equals(type) ? "Kararlı sürüm" : "snapshot".equals(type) ? "Snapshot" : "Eski sürüm";
+                tvHomeVersionMeta.setText(typeLabel + (rel.isEmpty() || !rel.equals(selected) ? "" : " · Son kararlı"));
+            }
+        }
+        refreshLauncherStatus();
+    }
+
+    private void refreshLauncherStatus() {
+        if (tvHomeLauncher == null) return;
+        String[] found = detectExternalLauncher();
+        if (found != null) {
+            tvHomeLauncher.setText(found[1] + " kurulu · OYNA ile açılır");
+            tvHomeLauncher.setTextColor(C_GREEN_LIGHT);
+        } else {
+            tvHomeLauncher.setText("Harici Java launcher bulunamadı · PojavLauncher veya Fold Craft Launcher kur");
+            tvHomeLauncher.setTextColor(C_DANGER);
+        }
+    }
+
+    private String[] detectExternalLauncher() {
+        for (String[] entry : EXTERNAL_LAUNCHERS) {
+            try {
+                getPackageManager().getPackageInfo(entry[0], 0);
+                return new String[]{entry[0], entry[1], entry[2]};
+            } catch (Exception ignored) { /* kurulu değil */ }
+        }
+        return null;
+    }
+
+    private void showAccountDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        EditText name = input("Kullanıcı adı (3-16 karakter)", InputType.TYPE_CLASS_TEXT);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(16)});
+        name.setText(prefs.getString("account_name", ""));
+        box.addView(name);
+        TextView hint = text("Yalnızca harf, rakam ve alt çizgi. Microsoft hesabı için PojavLauncher içinden giriş yap.", 11, C_MUTED, false);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.setMargins(0, dp(8), 0, 0);
+        box.addView(hint, hlp);
+        new AlertDialog.Builder(this)
+                .setTitle("Hesap")
+                .setView(box)
+                .setPositiveButton("Kaydet", (d, w) -> {
+                    String value = name.getText().toString().trim();
+                    if (!value.matches("^[A-Za-z0-9_]{3,16}$")) {
+                        Toast.makeText(this, "Kullanıcı adı 3-16 karakter; harf, rakam, alt çizgi olmalı.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    prefs.edit().putString("account_name", value).apply();
+                    updateHome();
+                    Toast.makeText(this, "Hesap kaydedildi: " + value, Toast.LENGTH_SHORT).show();
+                })
+                .setNeutralButton("PojavLauncher", (d, w) -> openExternalOrDownload(0))
+                .setNegativeButton("İptal", null)
+                .show();
+    }
+
+    private void handlePlay() {
+        String account = prefs.getString("account_name", "");
+        if (account.isEmpty()) {
+            showAccountDialog();
+            return;
+        }
+        String version = prefs.getString("selected_version", "");
+        if (version.isEmpty()) {
+            version = latestRelease.isEmpty() ? "son sürüm" : latestRelease;
+        }
+        copyText(account);
+        String[] found = detectExternalLauncher();
+        if (found != null) {
+            final String pkg = found[0];
+            final String launcherName = found[1];
+            new AlertDialog.Builder(this)
+                    .setTitle("Oyunu Başlat")
+                    .setMessage("EZ LAUNCHER oyunu kendisi çalıştırmaz. " + launcherName + " açılacak.\n\nHesap: " + account + " (panoya kopyalandı)\nSürüm: " + version + "\n\n" + launcherName + " içinde hesabını seç, sürümü indir ve OYNA'ya bas.")
+                    .setPositiveButton(launcherName + "'ı Aç", (d, w) -> launchExternal(pkg))
+                    .setNeutralButton("Sürümleri Aç", (d, w) -> showTab(1))
+                    .setNegativeButton("Vazgeç", null)
+                    .show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("Harici Java launcher gerekli")
+                    .setMessage("Telefonda Minecraft Java çalıştırmak için PojavLauncher veya Fold Craft Launcher kurmalısın. Hesap adın (" + account + ") panoya kopyalandı; kurulumdan sonra OYNA'ya tekrar bas.\n\nSeçili sürüm: " + version)
+                    .setPositiveButton("PojavLauncher İndir", (d, w) -> openUrl(EXTERNAL_LAUNCHERS[0][2]))
+                    .setNeutralButton("Fold Craft İndir", (d, w) -> openUrl(EXTERNAL_LAUNCHERS[1][2]))
+                    .setNegativeButton("Kapat", null)
+                    .show();
+        }
+    }
+
+    private void launchExternal(String pkg) {
+        try {
+            Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (intent == null) throw new Exception("Açılabilir aktivite yok");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception err) {
+            Toast.makeText(this, "Launcher açılamadı: " + err.getMessage(), Toast.LENGTH_LONG).show();
+            refreshLauncherStatus();
+        }
+    }
+
+    private void openExternalOrDownload(int launcherIndex) {
+        String[] found = detectExternalLauncher();
+        if (found != null) launchExternal(found[0]);
+        else openUrl(EXTERNAL_LAUNCHERS[launcherIndex][2]);
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception err) {
+            Toast.makeText(this, "Tarayıcı açılamadı.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void copyText(String value) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("EZ LAUNCHER", value));
+        } catch (Exception ignored) { /* yok say */ }
+    }
+
+    // ---------- Sürümler ----------
+    private View buildVersionsView() {
+        LinearLayout col = pageColumn();
+        addTitle(col, "Sürümler", "Mojang'ın resmî sürüm manifesti. Bir sürüme dokunarak seç; OYNA bunu harici launcher için hazırlar.");
+
+        versionSearch = input("Sürüm ara (örn. 1.20.1, 1.21)", InputType.TYPE_CLASS_TEXT);
+        versionSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { renderVersions(); }
+        });
+        col.addView(versionSearch);
+
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0, dp(10), 0, dp(8));
+        String[] labels = {"Sürümler", "Snapshot", "Eski", "Tümü"};
+        String[] values = {"release", "snapshot", "old", "all"};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView chip = text(labels[i], 11, C_MUTED, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(4), dp(8), dp(4), dp(8));
+            chip.setOnClickListener(v -> {
+                versionFilter = values[idx];
+                updateFilterChips();
+                renderVersions();
+            });
+            versionFilterChips[i] = chip;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.setMargins(dp(6), 0, 0, 0);
+            chips.addView(chip, lp);
+        }
+        col.addView(chips, clp);
+        updateFilterChips();
+
+        versionsStatus = text("", 12, C_MUTED, false);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.setMargins(0, 0, 0, dp(8));
+        col.addView(versionsStatus, stlp);
+
+        versionsList = new LinearLayout(this);
+        versionsList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(versionsList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scrollColumn(col);
+    }
+
+    private void updateFilterChips() {
+        String[] values = {"release", "snapshot", "old", "all"};
+        for (int i = 0; i < versionFilterChips.length; i++) {
+            if (versionFilterChips[i] == null) continue;
+            boolean on = values[i].equals(versionFilter);
+            versionFilterChips[i].setTextColor(on ? C_TEXT : C_MUTED);
+            versionFilterChips[i].setBackground(on ? box(C_GREEN, 3, C_BORDER) : box(C_PANEL_ALT, 3, C_BORDER));
+        }
+    }
+
+    private void loadVersions(boolean force) {
+        if (versionsLoading) return;
+        if (!force && versionsLoaded) {
+            renderVersions();
+            updateHome();
+            return;
+        }
+        String cache = prefs.getString("versions_cache", "");
+        if (!force && !cache.isEmpty() && !versionsLoaded) {
+            if (parseVersions(cache)) {
+                versionsLoaded = true;
+                renderVersions();
+                updateHome();
+                return;
+            }
+        }
+        versionsLoading = true;
+        if (versionsStatus != null) versionsStatus.setText("Mojang manifesti yükleniyor…");
+        new Thread(() -> {
+            String raw = null;
+            String error = null;
+            try {
+                try {
+                    raw = Net.get(MANIFEST_URL, UA);
+                } catch (Exception first) {
+                    raw = Net.get(MANIFEST_FALLBACK, UA);
+                }
+            } catch (Exception err) {
+                error = err.getMessage() == null ? "Bağlantı hatası" : err.getMessage();
+            }
+            final String data = raw;
+            final String fail = error;
+            runOnUiThread(() -> {
+                versionsLoading = false;
+                if (data != null && parseVersions(data)) {
+                    versionsLoaded = true;
+                    prefs.edit().putString("versions_cache", data).apply();
+                    if (prefs.getString("selected_version", "").isEmpty() && !latestRelease.isEmpty()) {
+                        prefs.edit().putString("selected_version", latestRelease).putString("selected_version_type", "release").apply();
+                    }
+                    renderVersions();
+                    updateHome();
+                } else {
+                    if (versionsStatus != null) {
+                        versionsStatus.setText("Sürüm listesi alınamadı" + (fail == null ? "" : ": " + fail) + " · Tekrar denemek için Sürümler sekmesine dokun.");
+                        versionsStatus.setTextColor(C_DANGER);
+                    }
+                    if (versionsList != null && versionsList.getChildCount() == 0) {
+                        Button retry = button("Tekrar Dene", true);
+                        retry.setOnClickListener(v -> loadVersions(true));
+                        versionsList.addView(retry);
+                    }
+                    updateHome();
+                }
+            });
+        }, "ez-versions").start();
+    }
+
+    private boolean parseVersions(String raw) {
+        try {
+            JSONObject root = new JSONObject(raw);
+            JSONObject latest = root.optJSONObject("latest");
+            if (latest != null) {
+                latestRelease = latest.optString("release", latestRelease);
+                latestSnapshot = latest.optString("snapshot", latestSnapshot);
+            }
+            JSONArray list = root.optJSONArray("versions");
+            if (list == null) return false;
+            synchronized (versionsData) {
+                versionsData.length(); // dokunma
+                while (versionsData.length() > 0) versionsData.remove(0);
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject v = list.optJSONObject(i);
+                    if (v != null) versionsData.put(v);
+                }
+            }
+            return versionsData.length() > 0;
+        } catch (Exception err) {
+            return false;
+        }
+    }
+
+    private void renderVersions() {
+        if (versionsList == null) return;
+        versionsList.removeAllViews();
+        String query = versionSearch == null ? "" : versionSearch.getText().toString().trim().toLowerCase(Locale.US);
+        String selected = prefs.getString("selected_version", "");
+        int shown = 0;
+        int total = 0;
+        synchronized (versionsData) {
+            for (int i = 0; i < versionsData.length(); i++) {
+                JSONObject v = versionsData.optJSONObject(i);
+                if (v == null) continue;
+                String id = v.optString("id", "");
+                String type = v.optString("type", "");
+                if (!"all".equals(versionFilter) && !versionFilter.equals(type)) continue;
+                if (!query.isEmpty() && !id.toLowerCase(Locale.US).contains(query)) continue;
+                total += 1;
+                if (shown >= 120) continue;
+                final String versionId = id;
+                final String versionType = type;
+                boolean isSelected = id.equals(selected);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackground(box(C_PANEL, 3, isSelected ? C_GREEN : C_BORDER));
+                row.setPadding(dp(12), dp(9), dp(12), dp(9));
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.setMargins(0, 0, 0, dp(6));
+                row.setLayoutParams(rlp);
+
+                LinearLayout left = new LinearLayout(this);
+                left.setOrientation(LinearLayout.VERTICAL);
+                TextView name = text(id, 15, C_TEXT, true);
+                String releaseTime = v.optString("releaseTime", "");
+                String date = releaseTime.length() >= 10 ? releaseTime.substring(0, 10) : "—";
+                boolean isLatest = id.equals(latestRelease) || id.equals(latestSnapshot);
+                TextView meta = text(date + (isSelected ? " · Seçili" : isLatest ? " · En son" : ""), 11, isSelected ? C_GREEN_LIGHT : C_MUTED, isSelected);
+                left.addView(name);
+                left.addView(meta);
+                row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                String typeLabel = "release".equals(type) ? "SÜRÜM" : "snapshot".equals(type) ? "SNAPSHOT" : "ESKİ";
+                TextView typeBadge = text(typeLabel, 9, "release".equals(type) ? C_GREEN_LIGHT : C_MUTED, true);
+                typeBadge.setBackground(box(C_PANEL_ALT, 3, C_BORDER));
+                typeBadge.setPadding(dp(7), dp(3), dp(7), dp(3));
+                row.addView(typeBadge);
+
+                row.setOnClickListener(view -> {
+                    prefs.edit().putString("selected_version", versionId).putString("selected_version_type", versionType).apply();
+                    renderVersions();
+                    updateHome();
+                    Toast.makeText(this, "Sürüm seçildi: " + versionId, Toast.LENGTH_SHORT).show();
+                });
+                versionsList.addView(row);
+                shown += 1;
+            }
+        }
+        if (versionsStatus != null) {
+            versionsStatus.setTextColor(C_MUTED);
+            if (versionsLoading) versionsStatus.setText("Mojang manifesti yükleniyor…");
+            else if (total == 0) versionsStatus.setText("Eşleşen sürüm yok.");
+            else versionsStatus.setText(total + " sürüm · " + shown + " tanesi gösteriliyor" + (latestRelease.isEmpty() ? "" : " · Son kararlı: " + latestRelease));
+        }
+    }
+
+    // ---------- Sunucular ----------
+    private View buildServersView() {
+        LinearLayout col = pageColumn();
+        addTitle(col, "Sunucular", "Türk ve popüler sunucular. IP'yi kopyala, harici launcher'da sunucu olarak ekle; durumu buradan sorgula.");
+
+        LinearLayout addCard = card("Sunucu Ekle");
+        serverNameInput = input("Sunucu adı", InputType.TYPE_CLASS_TEXT);
+        serverNameInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        addCard.addView(serverNameInput);
+        LinearLayout addRow = new LinearLayout(this);
+        addRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams arlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        arlp.setMargins(0, dp(8), 0, 0);
+        serverIpInput = input("IP veya adres (örn. oyun.sunucu.net)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        serverIpInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        addRow.addView(serverIpInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button addBtn = button("Ekle", true);
+        LinearLayout.LayoutParams abl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        abl.setMargins(dp(8), 0, 0, 0);
+        addRow.addView(addBtn, abl);
+        addBtn.setOnClickListener(v -> addServer());
+        addCard.addView(addRow, arlp);
+        col.addView(addCard);
+
+        serversList = new LinearLayout(this);
+        serversList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(serversList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        renderServers();
+        return scrollColumn(col);
+    }
+
+    private JSONArray loadCustomServers() {
+        try {
+            return new JSONArray(prefs.getString("custom_servers", "[]"));
+        } catch (Exception err) {
+            return new JSONArray();
+        }
+    }
+
+    private void addServer() {
+        String name = serverNameInput.getText().toString().trim();
+        String ip = serverIpInput.getText().toString().trim().toLowerCase(Locale.US);
+        if (name.isEmpty() || ip.isEmpty()) {
+            Toast.makeText(this, "Sunucu adı ve adresi gerekli.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!ip.matches("^[a-z0-9._:-]{3,64}$")) {
+            Toast.makeText(this, "Geçersiz sunucu adresi.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        JSONArray custom = loadCustomServers();
+        if (custom.length() >= 20) {
+            Toast.makeText(this, "En fazla 20 özel sunucu eklenebilir.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            for (int i = 0; i < custom.length(); i++) {
+                JSONObject s = custom.optJSONObject(i);
+                if (s != null && ip.equals(s.optString("ip", ""))) {
+                    Toast.makeText(this, "Bu sunucu zaten ekli.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }
+            custom.put(new JSONObject().put("name", name).put("ip", ip));
+            prefs.edit().putString("custom_servers", custom.toString()).apply();
+            serverNameInput.setText("");
+            serverIpInput.setText("");
+            renderServers();
+            Toast.makeText(this, "Sunucu eklendi.", Toast.LENGTH_SHORT).show();
+        } catch (Exception err) {
+            Toast.makeText(this, "Sunucu eklenemedi.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void removeCustomServer(String ip) {
+        JSONArray custom = loadCustomServers();
+        JSONArray next = new JSONArray();
+        for (int i = 0; i < custom.length(); i++) {
+            JSONObject s = custom.optJSONObject(i);
+            if (s != null && !ip.equals(s.optString("ip", ""))) next.put(s);
+        }
+        prefs.edit().putString("custom_servers", next.toString()).apply();
+        serverStatus.remove(ip);
+        renderServers();
+    }
+
+    private void renderServers() {
+        if (serversList == null) return;
+        serversList.removeAllViews();
+        TextView head = text("POPÜLER SUNUCULAR", 12, C_GREEN_LIGHT, true);
+        head.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.setMargins(0, 0, 0, dp(8));
+        serversList.addView(head, hlp);
+        for (String[] s : DEFAULT_SERVERS) addServerRow(s[0], s[1], false);
+        JSONArray custom = loadCustomServers();
+        if (custom.length() > 0) {
+            TextView ch = text("ÖZEL SUNUCULAR", 12, C_GREEN_LIGHT, true);
+            ch.setLetterSpacing(0.08f);
+            LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chlp.setMargins(0, dp(8), 0, dp(8));
+            serversList.addView(ch, chlp);
+            for (int i = 0; i < custom.length(); i++) {
+                JSONObject s = custom.optJSONObject(i);
+                if (s != null) addServerRow(s.optString("name", "—"), s.optString("ip", ""), true);
+            }
+        }
+    }
+
+    private void addServerRow(String name, String ip, boolean custom) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(box(C_PANEL, 4, C_BORDER));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0, 0, 0, dp(8));
+        card.setLayoutParams(clp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.addView(text(name, 15, C_TEXT, true));
+        TextView ipView = text(ip, 12, C_GREEN_LIGHT, false);
+        ipView.setTypeface(Typeface.MONOSPACE);
+        names.addView(ipView);
+        top.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button copy = button("Kopyala", false);
+        copy.setTextSize(11);
+        copy.setMinHeight(dp(34));
+        copy.setPadding(dp(10), dp(4), dp(10), dp(4));
+        copy.setOnClickListener(v -> {
+            copyText(ip);
+            Toast.makeText(this, ip + " kopyalandı.", Toast.LENGTH_SHORT).show();
+        });
+        top.addView(copy);
+        card.addView(top);
+
+        String status = serverStatus.get(ip);
+        TextView statusView = text(status == null ? "Durum sorgulanmadı." : status, 11, status == null ? C_MUTED : (status.startsWith("Çevrimiçi") ? C_GREEN_LIGHT : status.startsWith("Çevrimdışı") ? C_DANGER : C_MUTED), false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(0, dp(8), 0, 0);
+        card.addView(statusView, slp);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams alps = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alps.setMargins(0, dp(8), 0, 0);
+        Button query = button("Durumu Sorgula", true);
+        query.setTextSize(11);
+        query.setMinHeight(dp(34));
+        query.setPadding(dp(10), dp(4), dp(10), dp(4));
+        query.setOnClickListener(v -> queryServer(ip));
+        actions.addView(query, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (custom) {
+            Button del = button("Sil", false);
+            del.setTextSize(11);
+            del.setMinHeight(dp(34));
+            del.setPadding(dp(10), dp(4), dp(10), dp(4));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlp.setMargins(dp(8), 0, 0, 0);
+            del.setOnClickListener(v -> removeCustomServer(ip));
+            actions.addView(del, dlp);
+        }
+        card.addView(actions, alps);
+        serversList.addView(card);
+    }
+
+    private void queryServer(String ip) {
+        serverStatus.put(ip, "Sorgulanıyor…");
+        renderServers();
+        new Thread(() -> {
+            String result;
+            try {
+                String raw = Net.get(SERVER_STATUS_URL + URLEncoder.encode(ip, "UTF-8"), UA);
+                JSONObject root = new JSONObject(raw);
+                if (!root.optBoolean("online", false)) {
+                    result = "Çevrimdışı veya yanıt vermiyor.";
+                } else {
+                    JSONObject players = root.optJSONObject("players");
+                    JSONObject version = root.optJSONObject("version");
+                    int online = players == null ? 0 : players.optInt("online", 0);
+                    int max = players == null ? 0 : players.optInt("max", 0);
+                    String ver = version == null ? "" : version.optString("name", "");
+                    result = "Çevrimiçi · " + online + "/" + max + " oyuncu" + (ver.isEmpty() ? "" : " · " + ver);
+                }
+            } catch (Exception err) {
+                result = "Sorgulanamadı: " + (err.getMessage() == null ? "bağlantı hatası" : err.getMessage());
+            }
+            final String out = result;
+            runOnUiThread(() -> {
+                serverStatus.put(ip, out);
+                if (currentTab == 2) renderServers();
+            });
+        }, "ez-server-ping").start();
+    }
+
+    // ---------- Modlar (Modrinth) ----------
+    private View buildModsView() {
+        LinearLayout col = pageColumn();
+        addTitle(col, "Modlar", "Modrinth'ten mod ara. Bir moda dokunarak Modrinth sayfasını tarayıcıda aç.");
+
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        modsSearch = input("Mod ara (örn. sodium, lithium, jei)", InputType.TYPE_CLASS_TEXT);
+        modsSearch.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        searchRow.addView(modsSearch, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button searchBtn = button("Ara", true);
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sblp.setMargins(dp(8), 0, 0, 0);
+        searchRow.addView(searchBtn, sblp);
+        searchBtn.setOnClickListener(v -> searchMods(modsSearch.getText().toString().trim()));
+        modsSearch.setOnEditorActionListener((v, actionId, event) -> {
+            searchMods(modsSearch.getText().toString().trim());
+            return true;
+        });
+        col.addView(searchRow);
+
+        modsStatus = text("Popüler modlar yükleniyor…", 12, C_MUTED, false);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.setMargins(0, dp(10), 0, dp(8));
+        col.addView(modsStatus, stlp);
+
+        modsList = new LinearLayout(this);
+        modsList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(modsList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scrollColumn(col);
+    }
+
+    private void searchMods(String query) {
+        if (modsLoading) return;
+        modsLoading = true;
+        if (modsStatus != null) {
+            modsStatus.setTextColor(C_MUTED);
+            modsStatus.setText("Modrinth'ten aranıyor…");
+        }
+        final String q = query == null ? "" : query.trim();
+        new Thread(() -> {
+            JSONArray hits = null;
+            String error = null;
+            try {
+                String facets = URLEncoder.encode("[[\"project_type:mod\"]]", "UTF-8");
+                String url = MODRINTH_URL + "?query=" + URLEncoder.encode(q, "UTF-8") + "&limit=20&index=relevance&facets=" + facets;
+                JSONObject root = new JSONObject(Net.get(url, UA));
+                hits = root.optJSONArray("hits");
+            } catch (Exception err) {
+                error = err.getMessage() == null ? "Bağlantı hatası" : err.getMessage();
+            }
+            final JSONArray data = hits;
+            final String fail = error;
+            runOnUiThread(() -> {
+                modsLoading = false;
+                modsLoaded = true;
+                if (modsList != null) modsList.removeAllViews();
+                if (data == null) {
+                    if (modsStatus != null) {
+                        modsStatus.setTextColor(C_DANGER);
+                        modsStatus.setText("Modlar alınamadı: " + fail);
+                    }
+                    return;
+                }
+                if (modsStatus != null) {
+                    modsStatus.setTextColor(C_MUTED);
+                    modsStatus.setText(q.isEmpty() ? "Popüler modlar · " + data.length() + " sonuç" : "\"" + q + "\" için " + data.length() + " sonuç");
+                }
+                if (modsList == null) return;
+                if (data.length() == 0) {
+                    modsList.addView(text("Sonuç bulunamadı. Farklı bir arama dene.", 12, C_MUTED, false));
+                    return;
+                }
+                for (int i = 0; i < data.length(); i++) {
+                    JSONObject hit = data.optJSONObject(i);
+                    if (hit == null) continue;
+                    String title = hit.optString("title", "—");
+                    String description = hit.optString("description", "");
+                    String slug = hit.optString("slug", "");
+                    String author = hit.optString("author", "");
+                    long downloads = hit.optLong("downloads", 0);
+                    int follows = hit.optInt("follows", 0);
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setBackground(box(C_PANEL, 4, C_BORDER));
+                    card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    clp.setMargins(0, 0, 0, dp(8));
+                    card.setLayoutParams(clp);
+                    card.addView(text(title, 15, C_TEXT, true));
+                    TextView desc = text(description, 12, C_MUTED, false);
+                    desc.setMaxLines(3);
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    dlp.setMargins(0, dp(4), 0, 0);
+                    card.addView(desc, dlp);
+                    TextView meta = text("İndirme: " + fmtCount(downloads) + " · Takipçi: " + fmtCount(follows) + (author.isEmpty() ? "" : " · " + author) + " · Modrinth sayfası →", 11, C_GREEN_LIGHT, true);
+                    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    mlp.setMargins(0, dp(6), 0, 0);
+                    card.addView(meta, mlp);
+                    final String url = slug.isEmpty() ? "https://modrinth.com/mods" : "https://modrinth.com/mod/" + slug;
+                    card.setOnClickListener(v -> openUrl(url));
+                    modsList.addView(card);
+                }
+            });
+        }, "ez-modrinth").start();
+    }
+
+    private static String fmtCount(long n) {
+        if (n >= 1_000_000L) return String.format(Locale.US, "%.1fM", n / 1_000_000.0);
+        if (n >= 1_000L) return String.format(Locale.US, "%.1fK", n / 1_000.0);
+        return String.valueOf(n);
+    }
+
+    // ---------- Site ----------
     private View buildSiteView() {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -281,8 +1061,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(C_RAIL);
         bar.setPadding(dp(12), dp(6), dp(8), dp(6));
-        TextView title = text("krezvilo.com.tr", 13, C_TEXT, true);
-        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(text("krezvilo.com.tr", 13, C_TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button reload = button("Yenile", false);
         reload.setTextSize(12);
         reload.setMinHeight(dp(34));
@@ -313,469 +1092,16 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    // ---------- Companion sekmesi ----------
-    private View buildCompanionView() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(C_BG);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), dp(14), dp(14), dp(24));
-        scroll.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView title = text("İkinci Ekran", 24, C_TEXT, true);
-        col.addView(title);
-        TextView sub = text("Aynı Wi-Fi ağındaki masaüstü EZ LAUNCHER'a bağlan; canlı oyunu, notları, paylaşım kodunu ve oturum raporlarını telefondan gör.", 12, C_MUTED, false);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.setMargins(0, dp(2), 0, dp(14));
-        col.addView(sub, subLp);
-
-        // Bağlantı kartı
-        LinearLayout conn = card("Masaüstüne Bağlan");
-        TextView hint = text("Masaüstünde İkinci Ekran sayfasındaki LAN adresi (ws://192.168.x.x:26780) ve 6 haneli eşleştirme PIN'ini gir.", 12, C_MUTED, false);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMargins(0, 0, 0, dp(10));
-        conn.addView(hint, hlp);
-
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        hostInput = input("192.168.1.20", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        hostInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
-        row1.addView(hostInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        portInput = input("26780", InputType.TYPE_CLASS_NUMBER);
-        portInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
-        LinearLayout.LayoutParams portLp = new LinearLayout.LayoutParams(dp(86), ViewGroup.LayoutParams.WRAP_CONTENT);
-        portLp.setMargins(dp(8), 0, 0, 0);
-        row1.addView(portInput, portLp);
-        conn.addView(row1);
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r2lp.setMargins(0, dp(8), 0, 0);
-        pinInput = input("6 haneli PIN", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        pinInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
-        pinInput.setTypeface(Typeface.MONOSPACE);
-        row2.addView(pinInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        connectBtn = button("Bağlan", true);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.setMargins(dp(8), 0, 0, 0);
-        row2.addView(connectBtn, blp);
-        conn.addView(row2);
-
-        connStatus = text("Bağlı değil.", 12, C_MUTED, true);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, dp(10), 0, 0);
-        conn.addView(connStatus, slp);
-
-        connectBtn.setOnClickListener(v -> {
-            if (connected || connecting) {
-                client.disconnect();
-                connected = false;
-                connecting = false;
-                connectBtn.setText("Bağlan");
-                setConnStatus("Bağlantı kesildi.", C_MUTED);
-                return;
-            }
-            String host = hostInput.getText().toString().trim();
-            String portText = portInput.getText().toString().trim();
-            String pin = pinInput.getText().toString().trim();
-            if (host.isEmpty()) { setConnStatus("Masaüstü IP adresini gir.", C_DANGER); return; }
-            int port;
-            try { port = Integer.parseInt(portText); } catch (Exception e) { port = -1; }
-            if (port < 1 || port > 65535) { setConnStatus("Port 1-65535 arasında olmalı.", C_DANGER); return; }
-            if (!pin.matches("\\d{6}")) { setConnStatus("PIN 6 haneli olmalı.", C_DANGER); return; }
-            prefs.edit().putString("host", host).putString("port", String.valueOf(port)).putString("pin", pin).apply();
-            connecting = true;
-            connected = false;
-            connectBtn.setText("İptal");
-            setConnStatus("Bağlanıyor…", C_MUTED);
-            client.connect(host, port, pin);
-        });
-        col.addView(conn);
-
-        // Canlı oyun kartı
-        LinearLayout live = card("Canlı Oyun");
-        tvPlayer = addInfoRow(live, "Oyuncu");
-        tvCoords = addInfoRow(live, "Konum (X / Y / Z)");
-        tvHealth = addInfoRow(live, "Can");
-        tvFood = addInfoRow(live, "Açlık");
-        tvDim = addInfoRow(live, "Boyut");
-        tvDeaths = addInfoRow(live, "Ölüm");
-        tvWorld = addInfoRow(live, "Aktif dünya");
-        tvPerf = addInfoRow(live, "TPS / FPS");
-        col.addView(live);
-
-        // Paylaşım kartı
-        LinearLayout share = card("Paylaşım Kodu");
-        shareCode = text("------", 32, C_GREEN_LIGHT, true);
-        shareCode.setLetterSpacing(0.16f);
-        shareCode.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        shareCode.setGravity(Gravity.CENTER);
-        shareCode.setPadding(0, dp(4), 0, dp(6));
-        share.addView(shareCode, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        shareInfo = text("Paylaşım kapalı.", 12, C_MUTED, false);
-        shareInfo.setGravity(Gravity.CENTER);
-        share.addView(shareInfo);
-        col.addView(share);
-
-        // Notlar kartı
-        LinearLayout notesCard = card(null);
-        LinearLayout notesHead = new LinearLayout(this);
-        notesHead.setOrientation(LinearLayout.HORIZONTAL);
-        notesHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView notesTitle = text("NOTLAR & YAPILACAKLAR", 13, C_GREEN_LIGHT, true);
-        notesTitle.setLetterSpacing(0.08f);
-        notesHead.addView(notesTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        notesCount = text("0", 12, C_TEXT, true);
-        notesCount.setBackground(box(C_GREEN, 3, 0xFF000000));
-        notesCount.setPadding(dp(8), dp(1), dp(8), dp(1));
-        notesHead.addView(notesCount);
-        LinearLayout.LayoutParams nhlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nhlp.setMargins(0, 0, 0, dp(8));
-        notesCard.addView(notesHead, nhlp);
-
-        notesList = new LinearLayout(this);
-        notesList.setOrientation(LinearLayout.VERTICAL);
-        notesCard.addView(notesList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout noteRow = new LinearLayout(this);
-        noteRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams nrlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nrlp.setMargins(0, dp(8), 0, 0);
-        noteInput = input("Yeni not veya yapılacak...", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        noteInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
-        noteRow.addView(noteInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button addBtn = button("Ekle", true);
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        al.setMargins(dp(8), 0, 0, 0);
-        noteRow.addView(addBtn, al);
-        notesCard.addView(noteRow);
-        addBtn.setOnClickListener(v -> addNote());
-        TextView noteHint = text("Notlar masaüstündeki EZ LAUNCHER ile eşitlenir.", 11, C_MUTED, false);
-        LinearLayout.LayoutParams nhlp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nhlp2.setMargins(0, dp(8), 0, 0);
-        notesCard.addView(noteHint, nhlp2);
-        col.addView(notesCard);
-
-        // Oturum raporları kartı
-        LinearLayout sessionsCard = card("Oturum Raporları");
-        sessionsList = new LinearLayout(this);
-        sessionsList.setOrientation(LinearLayout.VERTICAL);
-        sessionsCard.addView(sessionsList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(sessionsCard);
-
-        renderNotes();
-        renderSessions();
-        restorePrefs();
-        return scroll;
-    }
-
-    private void setConnStatus(String message, int color) {
-        if (connStatus != null) {
-            connStatus.setText(message);
-            connStatus.setTextColor(color);
-        }
-    }
-
-    private void applySnapshot(JSONObject snapshot) {
-        if (snapshot == null) return;
-        JSONObject state = snapshot.optJSONObject("state");
-        if (state != null) applyState(state);
-        JSONArray n = snapshot.optJSONArray("notes");
-        if (n != null) notes = n;
-        renderNotes();
-        JSONArray s = snapshot.optJSONArray("sessions");
-        if (s != null) sessions = s;
-        renderSessions();
-        JSONObject share = snapshot.optJSONObject("share");
-        if (share != null) applyShare(share);
-    }
-
-    private static String fmtNum(JSONObject obj, String key, int decimals) {
-        if (obj == null || !obj.has(key) || obj.isNull(key)) return "—";
-        double v = obj.optDouble(key, Double.NaN);
-        if (Double.isNaN(v)) return "—";
-        return String.format(Locale.US, "%." + decimals + "f", v);
-    }
-
-    private static String fmtInt(JSONObject obj, String key) {
-        if (obj == null || !obj.has(key) || obj.isNull(key)) return "—";
-        double v = obj.optDouble(key, Double.NaN);
-        if (Double.isNaN(v)) return "—";
-        return String.valueOf(Math.round(v));
-    }
-
-    private void applyState(JSONObject state) {
-        JSONObject p = state.optJSONObject("player");
-        JSONObject w = state.optJSONObject("world");
-        JSONObject s = state.optJSONObject("server");
-        boolean hasData = state.optString("receivedAt", "").length() > 0;
-        if (!hasData) {
-            tvPlayer.setText("Veri bekleniyor…");
-            return;
-        }
-        tvPlayer.setText(p != null && p.optString("name", "").length() > 0 ? p.optString("name") : "—");
-        tvCoords.setText(fmtNum(p, "x", 1) + " / " + fmtNum(p, "y", 1) + " / " + fmtNum(p, "z", 1));
-        String maxH = fmtNum(p, "maxHealth", 0);
-        tvHealth.setText(p != null && p.has("health") ? fmtNum(p, "health", 1) + " / " + ("—".equals(maxH) ? "20" : maxH) : "—");
-        tvFood.setText(p != null && p.has("food") ? fmtNum(p, "food", 1) + " / 20" : "—");
-        tvDim.setText(dimensionName(p != null ? p.optString("dimension", "") : ""));
-        tvDeaths.setText(fmtInt(p, "deaths"));
-        String worldName = w != null ? w.optString("name", "") : "";
-        String day = fmtInt(w, "day");
-        tvWorld.setText((worldName.isEmpty() ? "—" : worldName) + ("—".equals(day) ? "" : " · Gün " + day));
-        tvPerf.setText(fmtNum(s, "tps", 2) + " / " + fmtInt(s, "fps"));
-    }
-
-    private static String dimensionName(String raw) {
-        if (raw == null || raw.isEmpty()) return "—";
-        String v = raw.toLowerCase(Locale.US).replace("minecraft:", "");
-        if (v.equals("overworld")) return "Overworld";
-        if (v.equals("the_nether") || v.equals("nether")) return "Nether";
-        if (v.equals("the_end") || v.equals("end")) return "End";
-        return raw;
-    }
-
-    private void applyShare(JSONObject share) {
-        boolean active = share.optBoolean("active", false);
-        if (!active) {
-            shareCode.setText("------");
-            shareCode.setTextColor(C_MUTED);
-            shareInfo.setText("Paylaşım kapalı.");
-            return;
-        }
-        shareCode.setText(share.optString("code", "------"));
-        shareCode.setTextColor(C_GREEN_LIGHT);
-        StringBuilder sb = new StringBuilder();
-        String world = share.optString("world", "");
-        if (!world.isEmpty()) sb.append(world).append(" · ");
-        sb.append(share.optInt("peers", 0)).append(" bağlı oyuncu");
-        int port = share.optInt("port", 0);
-        if (port > 0) sb.append(" · port ").append(port);
-        shareInfo.setText(sb.toString());
-    }
-
-    // ---------- Notlar ----------
-    private void renderNotes() {
-        if (notesList == null) return;
-        renderingNotes = true;
-        notesList.removeAllViews();
-        notesCount.setText(String.valueOf(notes.length()));
-        if (notes.length() == 0) {
-            TextView empty = text("Henüz not yok. İlk notunu ekle.", 12, C_MUTED, false);
-            empty.setPadding(0, dp(6), 0, dp(2));
-            notesList.addView(empty);
-            renderingNotes = false;
-            return;
-        }
-        for (int i = 0; i < notes.length(); i++) {
-            final int index = i;
-            JSONObject note = notes.optJSONObject(i);
-            if (note == null) continue;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(2), 0, dp(2));
-            CheckBox cb = new CheckBox(this);
-            cb.setText(note.optString("text", ""));
-            cb.setTextSize(14);
-            cb.setTextColor(note.optBoolean("done", false) ? C_MUTED : C_TEXT);
-            cb.setChecked(note.optBoolean("done", false));
-            cb.setButtonTintList(android.content.res.ColorStateList.valueOf(C_GREEN_LIGHT));
-            cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (renderingNotes) return;
-                setNoteDone(index, isChecked);
-            });
-            row.addView(cb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView del = text("×", 20, C_MUTED, true);
-            del.setPadding(dp(10), dp(2), dp(4), dp(2));
-            del.setOnClickListener(v -> deleteNote(index));
-            row.addView(del);
-            notesList.addView(row);
-        }
-        renderingNotes = false;
-    }
-
-    private JSONArray copyNotes() {
-        JSONArray out = new JSONArray();
-        for (int i = 0; i < notes.length(); i++) {
-            JSONObject n = notes.optJSONObject(i);
-            if (n != null) out.put(n);
-        }
-        return out;
-    }
-
-    private void setNoteDone(int index, boolean done) {
-        if (!connected) return;
-        JSONArray next = copyNotes();
-        JSONObject note = next.optJSONObject(index);
-        if (note == null) return;
-        try { note.put("done", done); } catch (Exception ignored) { /* yok say */ }
-        notes = next;
-        client.saveNotes(notes);
-        renderNotes();
-    }
-
-    private void deleteNote(int index) {
-        if (!connected) return;
-        JSONArray next = new JSONArray();
-        for (int i = 0; i < notes.length(); i++) {
-            if (i == index) continue;
-            JSONObject n = notes.optJSONObject(i);
-            if (n != null) next.put(n);
-        }
-        notes = next;
-        client.saveNotes(notes);
-        renderNotes();
-    }
-
-    private void addNote() {
-        String value = noteInput.getText().toString().trim();
-        if (value.isEmpty()) return;
-        if (!connected) {
-            setConnStatus("Not eklemek için önce masaüstüne bağlan.", C_DANGER);
-            return;
-        }
-        try {
-            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
-            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
-            String id = "n-" + Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString((int) (Math.random() * 1296), 36);
-            JSONObject note = new JSONObject();
-            note.put("id", id);
-            note.put("text", value);
-            note.put("done", false);
-            note.put("createdAt", iso.format(new Date()));
-            JSONArray next = new JSONArray();
-            next.put(note);
-            for (int i = 0; i < notes.length() && next.length() < 100; i++) {
-                JSONObject n = notes.optJSONObject(i);
-                if (n != null) next.put(n);
-            }
-            notes = next;
-            noteInput.setText("");
-            client.saveNotes(notes);
-            renderNotes();
-        } catch (Exception err) {
-            Toast.makeText(this, "Not eklenemedi.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    // ---------- Oturum raporları ----------
-    private void renderSessions() {
-        if (sessionsList == null) return;
-        sessionsList.removeAllViews();
-        if (sessions.length() == 0) {
-            TextView empty = text("Henüz oturum raporu yok. Masaüstünde bir oyun oturumu tamamlanınca burada görünür.", 12, C_MUTED, false);
-            sessionsList.addView(empty);
-            return;
-        }
-        for (int i = 0; i < sessions.length(); i++) {
-            JSONObject s = sessions.optJSONObject(i);
-            if (s == null) continue;
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setBackground(box(C_PANEL_ALT, 3, 0xFF000000));
-            item.setPadding(dp(10), dp(8), dp(10), dp(8));
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ilp.setMargins(0, 0, 0, dp(8));
-            item.setLayoutParams(ilp);
-
-            String when = fmtSessionDate(s.optString("startedAt", ""));
-            String dur = fmtDuration(s.optLong("durationMs", 0));
-            String ver = s.optString("version", "");
-            String loader = s.optString("modLoader", "");
-            String head = when + " · " + dur + (ver.isEmpty() ? "" : " · v" + ver) + (loader.isEmpty() || "vanilla".equals(loader) ? "" : " · " + loader);
-            item.addView(text(head, 12, C_TEXT, true));
-
-            String line = "RAM ort " + Math.round(s.optDouble("avgRamMb", 0)) + " / max " + Math.round(s.optDouble("peakRamMb", 0)) + " MB"
-                    + " · " + s.optInt("newScreenshots", 0) + " ekran"
-                    + " · " + s.optInt("errors", 0) + " hata / " + s.optInt("warnings", 0) + " uyarı";
-            TextView sub = text(line, 11, C_MUTED, false);
-            sub.setPadding(0, dp(3), 0, 0);
-            item.addView(sub);
-            sessionsList.addView(item);
-        }
-    }
-
-    private static String fmtSessionDate(String iso) {
-        try {
-            String clean = iso.replace("Z", "").replaceAll("\\.\\d+$", "");
-            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
-            in.setTimeZone(TimeZone.getTimeZone("UTC"));
-            Date d = in.parse(clean);
-            SimpleDateFormat out = new SimpleDateFormat("dd MMM HH:mm", new Locale("tr", "TR"));
-            return out.format(d);
-        } catch (Exception e) {
-            return iso.length() >= 16 ? iso.substring(0, 16).replace('T', ' ') : "—";
-        }
-    }
-
-    private static String fmtDuration(long ms) {
-        long totalMin = Math.max(0, ms / 60000);
-        long h = totalMin / 60;
-        long m = totalMin % 60;
-        if (h > 0) return h + "sa " + m + "dk";
-        if (totalMin > 0) return totalMin + "dk";
-        return Math.max(0, ms / 1000) + "sn";
-    }
-
-    // ---------- Hakkında sekmesi ----------
-    private View buildAboutView() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(C_BG);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), dp(16), dp(14), dp(24));
-        scroll.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        col.addView(text("EZ LAUNCHER Mobil", 24, C_TEXT, true));
-        TextView ver = text("Sürüm " + APP_VERSION + " · Android", 12, C_GREEN_LIGHT, true);
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.setMargins(0, dp(2), 0, dp(12));
-        col.addView(ver, vlp);
-
-        LinearLayout intro = card("Neler var?");
-        intro.addView(text("• Site: krezvilo.com.tr'yi tek dokunuşla aç.\n• İkinci Ekran: aynı Wi-Fi'deki masaüstü EZ LAUNCHER'a bağlan.\n• Canlı oyun verileri, paylaşım kodu, notlar ve oturum raporları telefondan takip edilir.", 13, C_TEXT, false));
-        col.addView(intro);
-
-        LinearLayout desk = card("Masaüstü Launcher");
-        desk.addView(text("Windows için EZ LAUNCHER 3.2.1 — tüm Minecraft sürümleri, modlar, sunucular ve P2P dünya paylaşımı.", 13, C_TEXT, false));
-        LinearLayout btnRow = new LinearLayout(this);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brlp.setMargins(0, dp(10), 0, 0);
-        Button openSite = button("Siteyi Aç", true);
-        openSite.setOnClickListener(v -> showTab(0));
-        btnRow.addView(openSite, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button dl = button("Windows Launcher'ı İndir", false);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        dlp.setMargins(dp(8), 0, 0, 0);
-        dl.setOnClickListener(v -> {
-            showTab(0);
-            if (webView != null) webView.loadUrl("https://krezvilo.com.tr/launcher/#indir");
-        });
-        btnRow.addView(dl, dlp);
-        desk.addView(btnRow);
-        col.addView(desk);
-
-        LinearLayout sec = card("Güvenlik");
-        sec.addView(text("Companion bağlantısı yalnızca yerel ağda çalışır ve 6 haneli PIN ile doğrulanır. PIN 3 kez yanlış girilirse bağlantı kapatılır. Telefon verileri internete gönderilmez.", 13, C_TEXT, false));
-        col.addView(sec);
-
-        return scroll;
-    }
-
     // ---------- Yaşam döngüsü ----------
-    private void restorePrefs() {
-        hostInput.setText(prefs.getString("host", ""));
-        portInput.setText(prefs.getString("port", "26780"));
-        pinInput.setText(prefs.getString("pin", ""));
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshLauncherStatus();
     }
 
     @Override
     public void onBackPressed() {
-        if (currentTab == 0 && webView != null && webView.canGoBack()) {
+        if (currentTab == 4 && webView != null && webView.canGoBack()) {
             webView.goBack();
             return;
         }
@@ -788,7 +1114,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (client != null) client.disconnect();
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();

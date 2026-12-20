@@ -5,7 +5,7 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - Resmî site: **https://krezvilo.com.tr/**
 - Güncelleme manifesti: **https://krezvilo.com.tr/launcher/latest.json**
 - Güncel sürüm: **3.2.1**
-- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-1.0.0.apk**
+- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-2.0.0.apk**
 
 ## Özellikler
 
@@ -36,12 +36,12 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - **Mod paketi içe aktarma:** `.mrpack` / `.zip` paketlerini indirip `mods`, `config` ve diğer dosyaları oyun dizinine uygula.
 - **Otomatik yedek yöneticisi:** Başlatma öncesi alınan son 5 yedeği listele, dünyaları geri yükle veya sil.
 - **Performans profilleri (JVM):** FPS odaklı, düşük bellek veya özel JVM bayraklarını tek tıkla uygula.
-- **İkinci Ekran (Companion Mod):** `0.0.0.0:26780` adresinde yerel ağ WebSocket dinleyicisi (port doluysa sıradaki 10 port denenir); bağlantı durumu, istemci sayısı, telemetri ve not/todo paneli. Panelde LAN adresleri (`ws://192.168.x.x:26780`) ve 6 haneli eşleştirme PIN'i gösterilir. Telefondaki EZ LAUNCHER Mobil uygulaması PIN ile bağlanır; canlı oyun verisi, paylaşım kodu, notlar ve oturum raporları iki yönlü eşitlenir. Companion modu telemetrisi PIN'siz kabul edilmeye devam eder; okuma/yazma için PIN zorunludur ve 3 hatalı denemede bağlantı kapatılır.
+- **İkinci Ekran (Companion Mod):** `0.0.0.0:26780` adresinde yerel ağ WebSocket dinleyicisi (port doluysa sıradaki 10 port denenir); bağlantı durumu, istemci sayısı, telemetri ve not/todo paneli. Panelde LAN adresleri (`ws://192.168.x.x:26780`) ve 6 haneli eşleştirme PIN'i gösterilir. PIN ile bağlanan istemciler canlı oyun verisi, paylaşım kodu, notlar ve oturum raporlarını iki yönlü eşitler. Companion modu telemetrisi PIN'siz kabul edilmeye devam eder; okuma/yazma için PIN zorunludur ve 3 hatalı denemede bağlantı kapatılır.
 - **Arkadaş dünyası paylaşımı (P2P):** Dünyayı tek tıkla paylaş; LAN portu otomatik algılanır, 6 karakterlik davet kodu üretilir, WebRTC DataChannel tüneli `wss://krezvilo.com.tr/launcher/tunnel/signal` üzerinden sinyalleşir.
 - **Anı Galerisi / Dünya Zaman Çizelgesi:** Ekran görüntülerini profiline ve sürüme göre kronolojik gör, anılara not/etiket ekle; küçük resimler arka planda önbelleğe alınır.
 - **Konsol Modu:** F10 ile tam ekran profil seçici; ok tuşları, Enter veya gamepad ile seç ve başlat.
 - **Oyun Sonu Raporu:** Süre, ortalama/en yüksek RAM, yeni ekran görüntüsü, `latest.log` hata/uyarı sayıları ve geçmiş oturumlar.
-- **EZ LAUNCHER Mobil (Android):** Tek APK'da site içeriği (WebView) ve İkinci Ekran istemcisi; aynı Wi-Fi'deki masaüstü launcher'a LAN adresi + PIN ile bağlanır. Site ana sayfasında indirme düğmesi, QR kod, boyut ve SHA-256 yer alır.
+- **EZ LAUNCHER Mobil (Android):** Bağımsız launcher kabuğu — çevrimdışı hesap, Mojang sürüm listesi (arama/filtre/seçim), popüler + özel sunucular (IP kopyala, durum sorgula), Modrinth mod arama ve site (WebView). Oyunu telefonda çalıştırmak için PojavLauncher / Fold Craft Launcher gibi harici Java launcher'a yönlendirir; oyun motoru içermez. Site ana sayfasında indirme düğmesi, QR kod, boyut ve SHA-256 yer alır.
 
 ## Geliştirme
 
@@ -86,7 +86,7 @@ Yayınlama için Cloudflare Wrangler oturumu gerekir (`npx wrangler login`). Sit
 
 ## Mobil uygulama (Android)
 
-`mobile/` altındaki saf Java + WebView uygulaması Gradle gerektirmeden derlenir:
+`mobile/` altındaki saf Java uygulaması (WebView + `HttpURLConnection`, Gradle yok) **EZ LAUNCHER Mobil 2.0.0** bağımsız launcher kabuğudur. Minecraft Java oyun motorunu içermez; oyunu telefonda başlatmak için PojavLauncher veya Fold Craft Launcher gibi harici bir Java launcher'ı açar:
 
 ```bat
 node scripts/build-mobile.js
@@ -94,20 +94,21 @@ node scripts/build-mobile.js
 
 Gereksinimler: JDK 17 (`JAVA_HOME` veya `%USERPROFILE%\android-build\jdk\jdk-*`) ve Android SDK (`platforms;android-34`, `build-tools;34.0.0`; `ANDROID_HOME` veya `%USERPROFILE%\android-build\sdk`). Betik sırasıyla `aapt2 compile/link`, `javac`, `d8`, `zipalign` ve `apksigner` çalıştırır; çıktı `dist\EZLauncher-Mobile-<sürüm>.apk` olur. İmza anahtarı `mobile/keystore/ezlauncher-mobile.jks` (alias `ezlauncher`, varsayılan şifre `ezlauncher-mobile`; `EZ_MOBILE_KS_PASS` / `EZ_MOBILE_KS_ALIAS` ile değiştirilebilir) tekrarlanabilir imza için repoda saklanır.
 
-- Paket: `com.krezvilo.ezlauncher.mobile` · Uygulama adı: **EZ LAUNCHER Mobil** · Sürüm: `1.0.0` (versionCode 1) · minSdk 23 / targetSdk 34.
-- Sekmeler: **Site** (WebView, `https://krezvilo.com.tr/launcher/`), **İkinci Ekran** (IP/port/PIN bağlantısı, canlı oyun kartı, paylaşım kodu, notlar, oturum raporları), **Hakkında**.
-- Ağ: yalnızca `INTERNET` + `ACCESS_NETWORK_STATE` izni; LAN'daki `ws://` için `usesCleartextTraffic=true`. Bağımlılık yoktur (`org.json` ve elle yazılmış RFC 6455 istemcisi `WebSocketLite`).
-- APK yayını: `dist\EZLauncher-Mobile-1.0.0.apk` (49.965 bayt, SHA-256 `ff75b89f3de1f0179819947bd0ba88197081ecb9424f4b0345f54334d6a2fa04`) dosyasını R2'ye yükleyin:
+- Paket: `com.krezvilo.ezlauncher.mobile` · Uygulama adı: **EZ LAUNCHER Mobil** · Sürüm: `2.0.0` (versionCode 2) · minSdk 23 / targetSdk 34.
+- Sekmeler: **Ana Sayfa** (hesap, seçili sürüm, OYNA, site kısayolları, hakkında), **Sürümler** (Mojang `version_manifest_v2.json`; arama, Sürümler/Snapshot/Eski/Tümü filtresi, seçim), **Sunucular** (popüler + özel sunucu ekleme/silme, IP kopyalama, `api.mcsrvstat.us` ile durum sorgusu), **Modlar** (Modrinth arama; sonuç sayfasını tarayıcıda açar), **Site** (WebView, `https://krezvilo.com.tr/launcher/`).
+- **OYNA davranışı:** Hesap adını panoya kopyalar; `net.kdt.pojavlaunch` (PojavLauncher) veya `com.foldcraftlauncher.mcjty` (Fold Craft Launcher) kuruluysa onu açar, değilse indirme sayfalarını sunar. Microsoft hesabı girişi harici launcher içinde yapılır.
+- Ağ: yalnızca `INTERNET` + `ACCESS_NETWORK_STATE` izni; `usesCleartextTraffic=false`; bağımlılık yoktur (`org.json` + `HttpURLConnection`).
+- APK yayını: `dist\EZLauncher-Mobile-2.0.0.apk` (54.061 bayt, SHA-256 `373d909209dcd9af82fd3220cb1ae750bbf58baa42acbdc7159632fcd9b73448`) dosyasını R2'ye yükleyin:
 
 ```bat
-npx wrangler r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-1.0.0.apk --file dist\EZLauncher-Mobile-1.0.0.apk --remote --content-type application/vnd.android.package-archive
+npx wrangler r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-2.0.0.apk --file dist\EZLauncher-Mobile-2.0.0.apk --remote --content-type application/vnd.android.package-archive
 ```
 
 Worker `/launcher/download/*` rotası `.exe` ve `.apk` dosyalarını doğru `Content-Type` ile sunar. APK'yı güncellediğinizde `site/public/index.html` içindeki SHA-256, boyut ve QR kodunu (`/launcher/mobile-qr.png`) da yenileyin.
 
-### Telefon ↔ Masaüstü Companion protokolü
+### Masaüstü Companion protokolü (WebSocket)
 
-Masaüstü sunucusu `ws://0.0.0.0:<port>` dinler; panelde LAN adresleri ve 6 haneli PIN gösterilir. Mobil istemci bağlanınca:
+Masaüstü sunucusu `ws://0.0.0.0:<port>` dinler; panelde LAN adresleri ve 6 haneli PIN gösterilir. Doğrulanmış istemci bağlanınca:
 
 1. `{ "t": "auth", "pin": "123456" }` → `{ "t": "auth", "ok": true, "snapshot": { status, state, notes, sessions, share } }` (yanlış PIN'de `ok:false`, `attemptsLeft`; 3 hatada bağlantı `4003` ile kapanır).
 2. `{ "t": "get" }` → `{ "t": "snapshot", snapshot }`; `{ "t": "sessions:get" }` → `{ "t": "sessions", sessions }`.
@@ -115,7 +116,7 @@ Masaüstü sunucusu `ws://0.0.0.0:<port>` dinler; panelde LAN adresleri ve 6 han
 4. Sunucu, doğrulanmış istemcilere `{ "t": "state", state }` (telemetri geldikçe) ve `{ "t": "share", share }` (paylaşım durumu değiştikçe) yayınlar.
 5. Companion modunun gönderdiği eski telemetri mesajları PIN'siz kabul edilir ve yine `state` olarak yayınlanır.
 
-`companion.json` içinde `notes` ve `pin` saklanır; PIN yeniden üretilmez.
+`companion.json` içinde `notes` ve `pin` saklanır; PIN yeniden üretilmez. (Mobil uygulamanın 1.0.0 sürümü bu protokolü kullanan bir Companion istemcisiydi; 2.0.0 bağımsız kabuktur.)
 
 ## Güncelleme manifesti
 
