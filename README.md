@@ -97,7 +97,7 @@ Gereksinimler: JDK 17 (`JAVA_HOME` veya `%USERPROFILE%\android-build\jdk\jdk-*`)
 - Paket: `com.krezvilo.ezlauncher.mobile` · Uygulama adı: **EZ LAUNCHER Mobil** · Sürüm: `1.0.0` (versionCode 1) · minSdk 23 / targetSdk 34.
 - Sekmeler: **Site** (WebView, `https://krezvilo.com.tr/launcher/`), **İkinci Ekran** (IP/port/PIN bağlantısı, canlı oyun kartı, paylaşım kodu, notlar, oturum raporları), **Hakkında**.
 - Ağ: yalnızca `INTERNET` + `ACCESS_NETWORK_STATE` izni; LAN'daki `ws://` için `usesCleartextTraffic=true`. Bağımlılık yoktur (`org.json` ve elle yazılmış RFC 6455 istemcisi `WebSocketLite`).
-- APK yayını: `dist\EZLauncher-Mobile-1.0.0.apk` (49.967 bayt, SHA-256 `45bbb8ee6f914cf59ac3cb2c4591ae2da17b0bf4a4c65562db76d911366d591c`) dosyasını R2'ye yükleyin:
+- APK yayını: `dist\EZLauncher-Mobile-1.0.0.apk` (49.965 bayt, SHA-256 `ff75b89f3de1f0179819947bd0ba88197081ecb9424f4b0345f54334d6a2fa04`) dosyasını R2'ye yükleyin:
 
 ```bat
 npx wrangler r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-1.0.0.apk --file dist\EZLauncher-Mobile-1.0.0.apk --remote --content-type application/vnd.android.package-archive
