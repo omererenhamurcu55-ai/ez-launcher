@@ -448,6 +448,8 @@ const companionHub = companion.createHub({
   userData: app.getPath('userData'),
   onState: (state) => sendToRenderer('companion:update', state),
   onStatus: (status) => sendToRenderer('companion:status', status),
+  onNotes: (notes) => sendToRenderer('companion:notes', notes),
+  getSessions: () => session.listSessions(app.getPath('userData'), 10),
 });
 
 const galleryStore = galleryModule.createGallery({
@@ -1419,6 +1421,7 @@ ipcMain.handle('companion:status', () => companionHub.getStatus());
 ipcMain.handle('companion:state', () => companionHub.getState());
 ipcMain.handle('companion:notes:get', () => companionHub.getNotes());
 ipcMain.handle('companion:notes:save', (_event, notes) => companionHub.saveNotes(notes));
+ipcMain.handle('companion:share', (_event, share) => companionHub.setShare(share));
 
 // ---------- IPC: Anı Galerisi / Dünya Zaman Çizelgesi ----------
 ipcMain.handle('gallery:list', () => galleryStore.list());

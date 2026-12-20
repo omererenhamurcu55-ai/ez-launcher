@@ -118,6 +118,8 @@ contextBridge.exposeInMainWorld('launcher', {
   companionState: () => ipcRenderer.invoke('companion:state'),
   getCompanionNotes: () => ipcRenderer.invoke('companion:notes:get'),
   saveCompanionNotes: (notes) => ipcRenderer.invoke('companion:notes:save', notes),
+  publishCompanionShare: (share) => ipcRenderer.invoke('companion:share', share),
+  onCompanionNotes: (callback) => subscribe('companion:notes', callback),
   onCompanionUpdate: (callback) => subscribe('companion:update', callback),
   onCompanionStatus: (callback) => subscribe('companion:status', callback),
 

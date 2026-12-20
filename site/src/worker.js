@@ -8,7 +8,7 @@
  * - /launcher/download/*.exe  → R2'deki setup dosyası (Range destekli)
  */
 
-const RELEASE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.exe$/i;
+const RELEASE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(exe|apk)$/i;
 const DOWNLOAD_PREFIX = '/launcher/download/';
 const SIGNAL_PATH = '/launcher/tunnel/signal';
 const TUNNEL_CODE_RE = /^[A-Z2-9]{6}$/;
@@ -235,7 +235,8 @@ async function serveDownload(request, env, url) {
 
   const size = head.size;
   const headers = new Headers();
-  headers.set('Content-Type', 'application/vnd.microsoft.portable-executable');
+  const isApk = /\.apk$/i.test(name);
+  headers.set('Content-Type', isApk ? 'application/vnd.android.package-archive' : 'application/vnd.microsoft.portable-executable');
   headers.set('Content-Disposition', `attachment; filename="${name}"`);
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   headers.set('Accept-Ranges', 'bytes');

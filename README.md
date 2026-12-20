@@ -4,7 +4,8 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 
 - Resmî site: **https://krezvilo.com.tr/**
 - Güncelleme manifesti: **https://krezvilo.com.tr/launcher/latest.json**
-- Güncel sürüm: **3.2.0**
+- Güncel sürüm: **3.2.1**
+- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-1.0.0.apk**
 
 ## Özellikler
 
@@ -35,11 +36,12 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - **Mod paketi içe aktarma:** `.mrpack` / `.zip` paketlerini indirip `mods`, `config` ve diğer dosyaları oyun dizinine uygula.
 - **Otomatik yedek yöneticisi:** Başlatma öncesi alınan son 5 yedeği listele, dünyaları geri yükle veya sil.
 - **Performans profilleri (JVM):** FPS odaklı, düşük bellek veya özel JVM bayraklarını tek tıkla uygula.
-- **İkinci Ekran (Companion Mod):** `ws://127.0.0.1:26780` adresinde yerel WebSocket dinleyicisi (port doluysa sıradaki 10 port denenir); bağlantı durumu, istemci sayısı, telemetri ve not/todo paneli.
+- **İkinci Ekran (Companion Mod):** `0.0.0.0:26780` adresinde yerel ağ WebSocket dinleyicisi (port doluysa sıradaki 10 port denenir); bağlantı durumu, istemci sayısı, telemetri ve not/todo paneli. Panelde LAN adresleri (`ws://192.168.x.x:26780`) ve 6 haneli eşleştirme PIN'i gösterilir. Telefondaki EZ LAUNCHER Mobil uygulaması PIN ile bağlanır; canlı oyun verisi, paylaşım kodu, notlar ve oturum raporları iki yönlü eşitlenir. Companion modu telemetrisi PIN'siz kabul edilmeye devam eder; okuma/yazma için PIN zorunludur ve 3 hatalı denemede bağlantı kapatılır.
 - **Arkadaş dünyası paylaşımı (P2P):** Dünyayı tek tıkla paylaş; LAN portu otomatik algılanır, 6 karakterlik davet kodu üretilir, WebRTC DataChannel tüneli `wss://krezvilo.com.tr/launcher/tunnel/signal` üzerinden sinyalleşir.
 - **Anı Galerisi / Dünya Zaman Çizelgesi:** Ekran görüntülerini profiline ve sürüme göre kronolojik gör, anılara not/etiket ekle; küçük resimler arka planda önbelleğe alınır.
 - **Konsol Modu:** F10 ile tam ekran profil seçici; ok tuşları, Enter veya gamepad ile seç ve başlat.
 - **Oyun Sonu Raporu:** Süre, ortalama/en yüksek RAM, yeni ekran görüntüsü, `latest.log` hata/uyarı sayıları ve geçmiş oturumlar.
+- **EZ LAUNCHER Mobil (Android):** Tek APK'da site içeriği (WebView) ve İkinci Ekran istemcisi; aynı Wi-Fi'deki masaüstü launcher'a LAN adresi + PIN ile bağlanır. Site ana sayfasında indirme düğmesi, QR kod, boyut ve SHA-256 yer alır.
 
 ## Geliştirme
 
@@ -82,6 +84,39 @@ npm run site:deploy            :: site çalışanını ve ekran görüntülerini
 
 Yayınlama için Cloudflare Wrangler oturumu gerekir (`npx wrangler login`). Site kaynağı `site/` altındadır; normal bir sürüm yayınında sitenin yeniden dağıtılması gerekmez, site manifesti R2'den canlı okur.
 
+## Mobil uygulama (Android)
+
+`mobile/` altındaki saf Java + WebView uygulaması Gradle gerektirmeden derlenir:
+
+```bat
+node scripts/build-mobile.js
+```
+
+Gereksinimler: JDK 17 (`JAVA_HOME` veya `%USERPROFILE%\android-build\jdk\jdk-*`) ve Android SDK (`platforms;android-34`, `build-tools;34.0.0`; `ANDROID_HOME` veya `%USERPROFILE%\android-build\sdk`). Betik sırasıyla `aapt2 compile/link`, `javac`, `d8`, `zipalign` ve `apksigner` çalıştırır; çıktı `dist\EZLauncher-Mobile-<sürüm>.apk` olur. İmza anahtarı `mobile/keystore/ezlauncher-mobile.jks` (alias `ezlauncher`, varsayılan şifre `ezlauncher-mobile`; `EZ_MOBILE_KS_PASS` / `EZ_MOBILE_KS_ALIAS` ile değiştirilebilir) tekrarlanabilir imza için repoda saklanır.
+
+- Paket: `com.krezvilo.ezlauncher.mobile` · Uygulama adı: **EZ LAUNCHER Mobil** · Sürüm: `1.0.0` (versionCode 1) · minSdk 23 / targetSdk 34.
+- Sekmeler: **Site** (WebView, `https://krezvilo.com.tr/launcher/`), **İkinci Ekran** (IP/port/PIN bağlantısı, canlı oyun kartı, paylaşım kodu, notlar, oturum raporları), **Hakkında**.
+- Ağ: yalnızca `INTERNET` + `ACCESS_NETWORK_STATE` izni; LAN'daki `ws://` için `usesCleartextTraffic=true`. Bağımlılık yoktur (`org.json` ve elle yazılmış RFC 6455 istemcisi `WebSocketLite`).
+- APK yayını: `dist\EZLauncher-Mobile-1.0.0.apk` (49.967 bayt, SHA-256 `45bbb8ee6f914cf59ac3cb2c4591ae2da17b0bf4a4c65562db76d911366d591c`) dosyasını R2'ye yükleyin:
+
+```bat
+npx wrangler r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-1.0.0.apk --file dist\EZLauncher-Mobile-1.0.0.apk --remote --content-type application/vnd.android.package-archive
+```
+
+Worker `/launcher/download/*` rotası `.exe` ve `.apk` dosyalarını doğru `Content-Type` ile sunar. APK'yı güncellediğinizde `site/public/index.html` içindeki SHA-256, boyut ve QR kodunu (`/launcher/mobile-qr.png`) da yenileyin.
+
+### Telefon ↔ Masaüstü Companion protokolü
+
+Masaüstü sunucusu `ws://0.0.0.0:<port>` dinler; panelde LAN adresleri ve 6 haneli PIN gösterilir. Mobil istemci bağlanınca:
+
+1. `{ "t": "auth", "pin": "123456" }` → `{ "t": "auth", "ok": true, "snapshot": { status, state, notes, sessions, share } }` (yanlış PIN'de `ok:false`, `attemptsLeft`; 3 hatada bağlantı `4003` ile kapanır).
+2. `{ "t": "get" }` → `{ "t": "snapshot", snapshot }`; `{ "t": "sessions:get" }` → `{ "t": "sessions", sessions }`.
+3. `{ "t": "notes:save", notes: [...] }` → notlar kaydedilir ve tüm doğrulanmış istemcilere `{ "t": "notes", notes }` yayınlanır.
+4. Sunucu, doğrulanmış istemcilere `{ "t": "state", state }` (telemetri geldikçe) ve `{ "t": "share", share }` (paylaşım durumu değiştikçe) yayınlar.
+5. Companion modunun gönderdiği eski telemetri mesajları PIN'siz kabul edilir ve yine `state` olarak yayınlanır.
+
+`companion.json` içinde `notes` ve `pin` saklanır; PIN yeniden üretilmez.
+
 ## Güncelleme manifesti
 
 Resmî adres:
@@ -94,13 +129,13 @@ https://krezvilo.com.tr/launcher/latest.json
 
 ```json
 {
-  "version": "3.2.0",
-  "url": "https://krezvilo.com.tr/launcher/download/EZLauncher-3.2.0-Setup.exe",
-  "sha256": "a08f73f97583f981a1a86e38c96e558d8ca7475ccc1074ca260b54c9d4786c68",
-  "fileName": "EZ LAUNCHER-3.2.0-Setup.exe",
-  "size": 77817583,
+  "version": "3.2.1",
+  "url": "https://krezvilo.com.tr/launcher/download/EZLauncher-3.2.1-Setup.exe",
+  "sha256": "b12b39def8c485e50967cc91701af64cd6164dea5d40c51179435e38ec6af2c0",
+  "fileName": "EZ LAUNCHER-3.2.1-Setup.exe",
+  "size": 77820053,
   "notes": "Sürüm notları...",
-  "releasedAt": "2026-12-18T19:10:00.000Z"
+  "releasedAt": "2026-12-20T15:20:00.000Z"
 }
 ```
 
@@ -113,14 +148,16 @@ https://krezvilo.com.tr/launcher/latest.json
 - `krezvilo.com.tr/` ve `krezvilo.com.tr/launcher/` → launcher ana sayfası
 - `krezvilo.com.tr/launcher/latest.json` → R2'deki güncel manifest
 - `krezvilo.com.tr/launcher/releases.json` → sürüm geçmişi
-- `krezvilo.com.tr/launcher/download/<dosya>.exe` → R2'den Range destekli indirme
+- `krezvilo.com.tr/launcher/download/<dosya>.exe` → R2'den Range destekli indirme (setup)
+- `krezvilo.com.tr/launcher/download/<dosya>.apk` → R2'den Range destekli indirme (Android APK, `application/vnd.android.package-archive`)
+- `krezvilo.com.tr/launcher/mobile-qr.png` → mobil APK indirme QR kodu
 - `krezvilo.com.tr/launcher/tunnel/signal` → WebSocket sinyalleşme (`TunnelRoom` Durable Object); P2P tünel oda kodu ve sinyal aktarımı
 - `krezvilo.com.tr/games/terravex/` ve `/api/*` → mevcut Krezvilo/Terravex çalışanında kalır
 
 ## Veri konumları
 
 - Minecraft: `%APPDATA%\.minecraft`
-- Ayarlar, Java sürümleri, Microsoft hesapları: `%APPDATA%\EZ LAUNCHER` (eski `Eren Zeka Launcher` klasöründeki veriler ilk açılışta otomatik taşınır)
+- Ayarlar, Java sürümleri, Microsoft hesapları: `%APPDATA%\EZ LAUNCHER` (eski `Eren Zeka Launcher` klasöründeki veriler ilk açılışta otomatik taşınır); `companion.json` notları ve eşleştirme PIN'ini tutar
 - Kurulu uygulama: `%LOCALAPPDATA%\Programs\EZ LAUNCHER`
 
 Microsoft oturum/refresh token'ları yedek ZIP'ine dahil edilmez.

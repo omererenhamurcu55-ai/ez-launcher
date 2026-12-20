@@ -73,6 +73,11 @@
       companionNoData: 'Veri bekleniyor...',
       companionLastUpdate: 'Son güncelleme {time}',
       companionAddressCopied: 'WebSocket adresi kopyalandı.',
+      companionLanLabel: 'Telefon / LAN',
+      companionPinLabel: 'Eşleştirme PIN',
+      copyLan: 'LAN adresini kopyala',
+      companionLanCopied: 'LAN adresi kopyalandı.',
+      companionLanNone: 'LAN adresi yok — Wi-Fi veya Ethernet bağlantısını kontrol et.',
       companionNotesEmpty: 'Henüz not yok. Yukarıdan ilk notunu ekle.',
       companionNotesSaveFailed: 'Notlar kaydedilemedi: {error}',
       companionDataAgo: '{time} itibarıyla',
@@ -276,6 +281,11 @@
       companionNoData: 'Waiting for data...',
       companionLastUpdate: 'Last update {time}',
       companionAddressCopied: 'WebSocket address copied.',
+      companionLanLabel: 'Phone / LAN',
+      companionPinLabel: 'Pairing PIN',
+      copyLan: 'Copy LAN address',
+      companionLanCopied: 'LAN address copied.',
+      companionLanNone: 'No LAN address — check your Wi-Fi or Ethernet connection.',
       companionNotesEmpty: 'No notes yet. Add your first note above.',
       companionNotesSaveFailed: 'Could not save notes: {error}',
       companionDataAgo: 'as of {time}',
@@ -660,6 +670,10 @@
       else if (st.status === 'error') text.textContent = L('companionError', { error: st.error || '?' });
       else text.textContent = L('companionStopped');
     }
+    const lan = $('companion-lan');
+    if (lan) lan.textContent = Array.isArray(st.lanUrls) && st.lanUrls.length ? st.lanUrls.join('  ·  ') : L('companionLanNone');
+    const pin = $('companion-pin');
+    if (pin) pin.textContent = st.pin || '------';
   }
 
   function formatDimension(value) {
@@ -792,7 +806,17 @@
     if (hasBridge()) {
       B().onCompanionStatus?.((status) => renderCompanionStatus(status));
       B().onCompanionUpdate?.((state) => renderCompanionState(state));
+      B().onCompanionNotes?.((notes) => {
+        if (Array.isArray(notes)) { companion.notes = notes; renderCompanionNotes(); }
+      });
     }
+    $('btn-companion-copy-lan')?.addEventListener('click', async () => {
+      const urls = companion.status && Array.isArray(companion.status.lanUrls) ? companion.status.lanUrls : [];
+      const text = urls.join(' ');
+      if (!text) { toast(L('companionLanNone'), 'error'); return; }
+      const ok = await copyText(text);
+      toast(ok ? L('companionLanCopied') : L('copyFailed'), ok ? 'success' : 'error');
+    });
     $('btn-companion-copy')?.addEventListener('click', async () => {
       const address = $('companion-address')?.textContent || '';
       const ok = await copyText(address);
@@ -1374,7 +1398,20 @@
     if (hint) hint.textContent = S()?.running ? L('shareGameRunningHint') : L('shareGameNotRunningHint');
   }
 
+  function publishShare() {
+    try {
+      B()?.publishCompanionShare?.({
+        active: !!(host.active && host.code),
+        code: host.code || '',
+        world: host.worldName || '',
+        port: host.port || 0,
+        peers: host.peers.size,
+      });
+    } catch { /* yok say */ }
+  }
+
   function updateHostUi() {
+    publishShare();
     const peers = Array.from(host.peers.values());
     const online = peers.filter((p) => p.open).length;
     const count = $('share-peer-count');
@@ -1661,6 +1698,7 @@
     host.nextPeer = 1;
     host.stopping = false;
     resetHostUi();
+    publishShare();
     if (silent) return;
     if (reason === 'gameExited') setShareMessage(L('shareGameClosed'), 'info');
     else if (reason === 'user') setShareMessage(L('shareStopped'), 'info');

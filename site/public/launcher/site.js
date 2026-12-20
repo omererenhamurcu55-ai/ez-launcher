@@ -82,6 +82,31 @@
     }
   }
 
+  function initMobileCopy() {
+    const button = $('#copy-mobile-sha');
+    const code = $('#mobile-sha256');
+    if (!button || !code) return;
+    button.addEventListener('click', async () => {
+      const hash = code.textContent.trim();
+      if (!hash) return;
+      try {
+        await navigator.clipboard.writeText(hash);
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = hash;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      button.textContent = 'Kopyalandı';
+      setTimeout(() => { button.textContent = 'Kopyala'; }, 1800);
+    });
+  }
+
   function showDownloadError() {
     const error = $('#download-error');
     if (error) {
@@ -232,6 +257,7 @@
     if (year) year.textContent = String(new Date().getFullYear());
     initNavigation();
     initLightbox();
+    initMobileCopy();
     initManifest();
   }
 

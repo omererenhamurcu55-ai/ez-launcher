@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "release-3-2-1",
+      "title": "EZ LAUNCHER 3.2.1 ve Mobil APK yayında",
+      "body": "Yeni: telefon için LAN üzerinden İkinci Ekran, 6 haneli PIN ile eşleştirme, iki yönlü not senkronu, paylaşım kodu yayını ve siteye eklenen Android APK (QR kodlu).",
+      "date": "2026-12-20",
+      "kind": "update"
+    },
+    {
       "id": "release-3-2-0",
       "title": "EZ LAUNCHER 3.2.0 yayında",
       "body": "Yeni: İkinci Ekran (WebSocket Companion), arkadaş dünyası P2P paylaşımı, Anı Galerisi zaman çizelgesi, tam ekran Konsol Modu ve Oyun Sonu Raporu.",

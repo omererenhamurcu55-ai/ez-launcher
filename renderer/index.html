@@ -16,7 +16,7 @@
     <header class="titlebar">
       <div class="titlebar-drag">
         <span class="brand-mark" aria-hidden="true">EZ</span>
-        <span class="brand-name">EZ LAUNCHER</span><span class="version-tag">v3.2.0</span>
+        <span class="brand-name">EZ LAUNCHER</span><span class="version-tag">v3.2.1</span>
       </div>
       <button class="win-btn" id="btn-console-mode" aria-label="Konsol Modu" title="Konsol Modu (F10)">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M5 12h2M16 11.5h.01M19 11.5h.01M17.5 14h.01"/></svg>
@@ -497,6 +497,14 @@
             <button class="btn-small" id="btn-companion-copy" data-feat-label="copyAddress">Adresi kopyala</button>
             <span class="companion-updated" id="companion-updated"></span>
           </div>
+          <div class="companion-network" id="companion-network">
+            <span class="companion-net-label" data-feat-label="companionLanLabel">Telefon / LAN</span>
+            <code class="companion-lan" id="companion-lan">—</code>
+            <span class="companion-net-sep">·</span>
+            <span class="companion-net-label" data-feat-label="companionPinLabel">Eşleştirme PIN</span>
+            <strong class="companion-pin" id="companion-pin">------</strong>
+            <button class="btn-small" id="btn-companion-copy-lan" data-feat-label="copyLan">LAN adresini kopyala</button>
+          </div>
           <div class="companion-layout">
             <div class="companion-live">
               <div class="panel-card companion-player-card">
@@ -553,7 +561,7 @@
           </div>
           <details class="panel-card companion-help">
             <summary data-feat-label="companionHelpTitle">Companion modu nasıl bağlanır?</summary>
-            <p class="field-hint" data-feat-label="companionHelpBody">Companion modu yukarıdaki WebSocket adresine JSON gönderir. Örnek mesaj:</p>
+            <p class="field-hint" data-feat-label="companionHelpBody">Companion modu yukarıdaki WebSocket adresine JSON gönderir. Telefondaki EZ LAUNCHER Mobil uygulaması aynı Wi-Fi'deki LAN adresine ve eşleştirme PIN'ine bağlanır. Örnek mesaj:</p>
             <pre class="companion-example" id="companion-example">{"player":{"name":"omerzz","x":128.5,"y":64,"z":-312.25,"health":20,"maxHealth":20,"food":18,"deaths":2,"dimension":"overworld"},"world":{"name":"Dünya","day":42},"server":{"tps":20,"fps":144,"players":1}}</pre>
           </details>
         </section>
