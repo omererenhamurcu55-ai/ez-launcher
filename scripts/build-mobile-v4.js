@@ -1,5 +1,5 @@
 /**
- * EZ LAUNCHER Mobil 4.0.0 — APK derleme betiği (Gradle gerektirmez).
+ * EZ LAUNCHER Mobil 4.0.1 — APK derleme betiği (Gradle gerektirmez).
  *
  * Kullanım: node scripts/build-mobile-v4.js
  *
@@ -8,7 +8,7 @@
  *   components (JRE paketleri, lwjgl3 jar, caciocavallo jar'ları) assets/
  *   altına eklenir.
  *
- * Çıktı: dist\EZLauncher-Mobile-4.0.0.apk
+ * Çıktı: dist\EZLauncher-Mobile-<sürüm>.apk
  */
 'use strict';
 
@@ -112,6 +112,12 @@ function stageRuntimeAssets(stageDir) {
       fs.mkdirSync(path.join(stageDir, 'assets', 'lib', abi), { recursive: true });
       fs.copyFileSync(path.join(srcDir, entry), path.join(stageDir, 'assets', 'lib', abi, entry));
     }
+  }
+  // assets/resolv.conf (JVM DNS yapılandırması; ext.net.resolvPath için)
+  const resolvSrc = path.join(POJAV_DECODED, 'assets', 'resolv.conf');
+  if (fs.existsSync(resolvSrc)) {
+    fs.mkdirSync(path.join(stageDir, 'assets'), { recursive: true });
+    fs.copyFileSync(resolvSrc, path.join(stageDir, 'assets', 'resolv.conf'));
   }
   // components altındaki jar'ları da assets/components altında zaten kopyalandı.
 }

@@ -5,7 +5,7 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - Resmî site: **https://krezvilo.com.tr/**
 - Güncelleme manifesti: **https://krezvilo.com.tr/launcher/latest.json**
 - Güncel sürüm: **3.2.1**
-- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-4.0.0.apk**
+- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-4.0.1.apk**
 
 ## Özellikler
 
@@ -86,16 +86,20 @@ Yayınlama için Cloudflare Wrangler oturumu gerekir (`npx wrangler login`). Sit
 
 ## Mobil uygulama (Android)
 
-Güncel mobil sürüm **EZ LAUNCHER Mobil 4.0.0**'dur: **kendi uygulamasımız + native runtime kütüphaneleri**. Uygulama adı `EZ LAUNCHER`, paket `com.krezvilo.ezlauncher`, kendi arayüzü ve kendi launcher mantığı (Mojang manifest/sürüm JSON çözümleme, client jar + library + asset indirme, JRE bileşen kurulumu, başlatma argümanları, hesap, mod yönetimi) kendi Java kodumuzla yazıldı. PojavLauncher'ın Java uygulama kodu ve arayüzü kullanılmaz; yalnızca native köprü kütüphaneleri (`libpojavexec`, `libpojavexec_awt`, `libexithook`, JVM/AWT köprü sınıfları) ve runtime bileşenleri (JRE paketleri, LWJGL3, GL4ES, OpenAL, caciocavallo, log4j güvenlik yamaları) altyapı olarak kullanılıyor.
+Güncel mobil sürüm **EZ LAUNCHER Mobil 4.0.1**'dir: **kendi uygulamamız + native runtime kütüphaneleri**. Uygulama adı `EZ LAUNCHER`, paket `com.krezvilo.ezlauncher`, kendi arayüzü ve kendi launcher mantığı (Mojang manifest/sürüm JSON çözümleme, inheritsFrom zinciri, client jar + library + asset indirme, JRE bileşen kurulumu, başlatma argümanları, hesap, mod yönetimi) kendi Java kodumuzla yazıldı. PojavLauncher'ın Java uygulama kodu ve arayüzü kullanılmaz; yalnızca native köprü kütüphaneleri (`libpojavexec`, `libpojavexec_awt`, `libexithook`, JVM/AWT köprü sınıfları) ve runtime bileşenleri (JRE paketleri, LWJGL3, GL4ES, OpenAL, caciocavallo, log4j güvenlik yamaları) altyapı olarak kullanılıyor.
+
+4.0.1, 4.0.0'ın düzeltmesidir: `VersionInfo` sürüm/argüman ayrıştırma ve zincir birleştirme, `GameLauncher` kütüphane/asset/JRE (Java 8/17/21) kurulumu ve `launchVersion`, `JREUtils` (GL4ES/EGL ortam değişkenleri, `POJAV_RENDERER=opengles2`, `LD_LIBRARY_PATH`, `VMLauncher.launchJVM`), `CallbackBridge` JNI shim'i (Pojav v3 `input_bridge_v3.c` sözleşmesi) yenilendi; `MainActivity`'ye uygulama içi oyun katmanı eklendi: `SurfaceView` (`setupBridgeWindow`), dokunmatik fare (dokun = sol tık, basılı tut = kaz, 2. parmak = sağ tık), ekran klavyesi/kontrolleri (WASD, SHIFT, SPACE, E, ESC, TAB, Q, sohbet çubuğu), `onBackPressed` = ESC. OYNA akışı: indir/kur → oyun katmanı → `surfaceCreated`/`surfaceChanged` → JVM (bloklayan) → çıkışta UI + dialog.
 
 - Kaynak: `mobile-v4/` (JNI sözleşme shim'leri `net.kdt.pojavlaunch.*`, `org.lwjgl.glfw.CallbackBridge`, `com.oracle.dalvik.VMLauncher` ile, `scripts/build-mobile-v4.js` ile derlenir).
 - Lisans: uygulama kodu bizim seçtiğimiz açık kaynak lisansıyla; bileşenler ayrı ayrı: OpenJDK (GPLv2+CE), LWJGL (BSD-3), GL4ES (MIT), OpenAL (LGPL), LTW (LGPL), caciocavallo (GPL-2), libpojavexec (LGPL-3) vb.
-- Paket: `com.krezvilo.ezlauncher` · Sürüm: `4.0.0` (versionCode `4000`) · minSdk 23 / targetSdk 34 · ABI: arm64-v8a, armeabi-v7a, x86, x86_64.
-- APK: `dist\EZLauncher-Mobile-4.0.0.apk` (169.426.642 bayt, SHA-256 `5354e6835a3f9b42a507776eb16b043f164da7679f455f958c43d9c08a7971ca`). R2'ye yüklemek için:
+- Paket: `com.krezvilo.ezlauncher` · Sürüm: `4.0.1` (versionCode `4001`) · minSdk 23 (Android 6.0) / targetSdk 34 · ABI: arm64-v8a, armeabi-v7a, x86, x86_64.
+- APK: `dist\EZLauncher-Mobile-4.0.1.apk` (169.443.088 bayt, SHA-256 `91f91879455a0b8f000da0221395d8d795f0d499f2636a263216925f939d0f7c`). R2'ye yüklemek için:
 
 ```powershell
-node node_modules\wrangler\bin\wrangler.js r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-4.0.0.apk --file dist\EZLauncher-Mobile-4.0.0.apk --remote --content-type application/vnd.android.package-archive
+node node_modules\wrangler\bin\wrangler.js r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-4.0.1.apk --file dist\EZLauncher-Mobile-4.0.1.apk --remote --content-type application/vnd.android.package-archive
 ```
+
+> **Cihaz testi notu:** 4.0.1 derlendi, imzası doğrulandı (`apksigner verify` v1/v2/v3) ve statik olarak Pojav v3 native sözleşmesine karşı incelendi; ancak geliştirme ortamında bağlı bir Android cihaz/emülatör yok (adb cihaz listesi boş), bu yüzden JVM başlatma, yüzey/EGL köprüsü ve oyun içi girdi akışı gerçek cihazda test edilemedi. Cihazda denenmeden "çalışıyor" denemez; ilk açılışta sorun olursa `files/data/latestlog.txt` (uygulama verisi) incelenmelidir.
 
 Worker `/launcher/download/*` rotası `.exe` ve `.apk` dosyalarını doğru `Content-Type` ile sunar. APK'yı güncellediğinizde `site/public/index.html` içindeki SHA-256, boyut ve QR kodunu (`site/public/launcher/mobile-qr.png`) da yenileyin.
 

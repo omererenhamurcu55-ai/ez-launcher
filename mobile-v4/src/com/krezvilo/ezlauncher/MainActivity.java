@@ -7,18 +7,27 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -30,14 +39,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import com.krezvilo.ezlauncher.GameLauncher;
 import com.krezvilo.ezlauncher.VersionInfo;
+import net.kdt.pojavlaunch.utils.JREUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.lwjgl.glfw.CallbackBridge;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import java.io.File;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -48,10 +57,11 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * EZ LAUNCHER Mobil 2.0 — bağımsız launcher kabuğu.
+ * EZ LAUNCHER Mobil 4.0.1 — kendi uygulamamız + gömülü Java runtime.
  * Hesap, sürüm listesi, sunucular, Modrinth mod arama ve site tek uygulamada.
- * Minecraft Java oyun motorunu içermez; oyunu başlatmak için PojavLauncher / Fold Craft Launcher gibi
- * harici bir Android Java launcher'a yönlendirir.
+ * Minecraft Java oyun motoru (istemci) uygulamanın kendi sürecinde çalışır:
+ * OYNA, seçili sürümü Mojang'ın resmî sunucularından indirir ve gömülü
+ * Java 8/17/21 + LWJGL3 + GL4ES runtime'ı ile başlatır. Harici launcher gerekmez.
  */
 public class MainActivity extends Activity {
     private static final int C_BG = 0xFF141413;
@@ -70,14 +80,9 @@ public class MainActivity extends Activity {
     private static final String MANIFEST_FALLBACK = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
     private static final String MODRINTH_URL = "https://api.modrinth.com/v2/search";
     private static final String SERVER_STATUS_URL = "https://api.mcsrvstat.us/3/";
-    private static final String UA = "EZLauncherMobile/2.0.0 (+https://krezvilo.com.tr)";
-    private static final String APP_VERSION = "2.0.0";
+    private static final String UA = "EZLauncherMobile/4.0.1 (+https://krezvilo.com.tr)";
+    private static final String APP_VERSION = "4.0.1";
     private static final String[] TAB_LABELS = {"Ana Sayfa", "Sürümler", "Sunucular", "Modlar", "Site"};
-    private static final String[][] EXTERNAL_LAUNCHERS = {
-            {"net.kdt.pojavlaunch", "PojavLauncher", "https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"},
-            {"com.foldcraftlauncher.mcjty", "Fold Craft Launcher", "https://github.com/FCL-Team/FoldCraftLauncher/releases/latest"},
-            {"com.foldcraftlauncher", "Fold Craft Launcher", "https://github.com/FCL-Team/FoldCraftLauncher/releases/latest"},
-    };
     private static final String[][] DEFAULT_SERVERS = {
             {"Wynncraft", "play.wynncraft.com"},
             {"CubeCraft", "play.cubecraft.net"},
@@ -100,6 +105,7 @@ public class MainActivity extends Activity {
     private TextView tvHomeVersionMeta;
     private TextView tvHomeLauncher;
     private Button btnPlay;
+    private volatile boolean launching = false;
 
     // Sürümler
     private LinearLayout versionsList;
@@ -129,10 +135,55 @@ public class MainActivity extends Activity {
     // Site
     private WebView webView;
 
+    // Oyun katmanı (uygulama içi oyun yüzeyi + dokunmatik kontroller)
+    private FrameLayout rootContainer;
+    private FrameLayout gameLayer;
+    private SurfaceView gameSurface;
+    private LinearLayout gameControls;
+    private LinearLayout gameChatBar;
+    private EditText gameChatInput;
+    private TextView gameControlsToggle;
+    private TextView gameStatusText;
+
+    private volatile boolean gameLaunchPending = false;
+    private volatile boolean gameLaunchStarted = false;
+    private volatile boolean gameSurfaceReady = false;
+    private volatile boolean gameExited = false;
+    private volatile VersionInfo pendingVersion;
+    private int gameWindowW = 0;
+    private int gameWindowH = 0;
+    // Dokunmatik fare durumu (yalnızca UI iş parçacığı)
+    private float touchStartX, touchStartY;
+    private long touchDownAt;
+    private boolean touchMoved;
+    private boolean touchLeftHeld;
+    private boolean touchRightHeld;
+    private boolean landscapeForced = false;
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!touchMoved && !touchLeftHeld && gameSurfaceReady) {
+                touchLeftHeld = true;
+                touchMoved = true; // uzun basıştan sonra "tık" sayılmasın
+                CallbackBridge.sendMouseButton(0, true);
+                if (gameStatusText != null) gameStatusText.setText("Madencilik / basılı tut: sol tuş");
+            }
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("ez_mobile_v2", MODE_PRIVATE);
+        // JNI köprüleri: libpojavexec/pojavexec_awt/exithook yüklenir ve DVM (Dalvik) kaydedilir.
+        // Bu, JVM başlatılmadan önce UI iş parçacığında yapılmalıdır.
+        try {
+            CallbackBridge.isGrabbing();
+            net.kdt.pojavlaunch.MainActivity.init(getApplicationContext());
+        } catch (Throwable t) {
+            android.util.Log.e("EZLAUNCHER", "JNI köprüsü yüklenemedi", t);
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(buildRoot());
         showTab(0);
         loadVersions(false);
@@ -231,6 +282,9 @@ public class MainActivity extends Activity {
 
     // ---------- Kök ve sekmeler ----------
     private View buildRoot() {
+        rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(C_BG);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(C_BG);
@@ -253,7 +307,450 @@ public class MainActivity extends Activity {
             nav.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         root.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return root;
+
+        rootContainer.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        gameLayer = buildGameLayer();
+        gameLayer.setVisibility(View.GONE);
+        rootContainer.addView(gameLayer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return rootContainer;
+    }
+
+    // ---------- Oyun katmanı: SurfaceView + dokunmatik fare + ekran kontrolleri ----------
+
+    private FrameLayout buildGameLayer() {
+        FrameLayout layer = new FrameLayout(this);
+        layer.setBackgroundColor(Color.BLACK);
+
+        gameSurface = new SurfaceView(this);
+        gameSurface.setFocusable(false);
+        gameSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                try {
+                    JREUtils.setupBridgeWindow(holder.getSurface());
+                } catch (Throwable t) {
+                    android.util.Log.e("EZLAUNCHER", "setupBridgeWindow başarısız", t);
+                }
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                if (width <= 0 || height <= 0) return;
+                gameWindowW = width;
+                gameWindowH = height;
+                JREUtils.windowWidth = width;
+                JREUtils.windowHeight = height;
+                CallbackBridge.windowWidth = width;
+                CallbackBridge.windowHeight = height;
+                gameSurfaceReady = true;
+                if (gameLaunchPending && !gameLaunchStarted) {
+                    startGameJvm();
+                }
+                if (GameLauncher.sJvmStarted) {
+                    try {
+                        CallbackBridge.sendUpdateWindowSize(width, height);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                gameSurfaceReady = false;
+                if (!GameLauncher.sJvmStarted) {
+                    try {
+                        JREUtils.releaseBridgeWindow();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+        gameSurface.setOnTouchListener((v, ev) -> handleGameTouch(ev));
+        layer.addView(gameSurface, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Üst durum yazısı + kontrolleri gizle/göster
+        FrameLayout overlay = new FrameLayout(this);
+
+        gameStatusText = text("OYUN · dokun = sol tık · basılı tut = kaz · 2. parmak = sağ tık", 10, 0xCCFFFFFF, true);
+        gameStatusText.setShadowLayer(3f, 1f, 1f, Color.BLACK);
+        FrameLayout.LayoutParams stlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.gravity = Gravity.TOP | Gravity.START;
+        stlp.setMargins(dp(8), dp(6), dp(78), 0);
+        overlay.addView(gameStatusText, stlp);
+
+        gameControlsToggle = gameTextButton("GİZLE");
+        FrameLayout.LayoutParams tglp = new FrameLayout.LayoutParams(dp(68), dp(34));
+        tglp.gravity = Gravity.TOP | Gravity.END;
+        tglp.setMargins(0, dp(4), dp(6), 0);
+        gameControlsToggle.setOnClickListener(v -> {
+            boolean show = gameControls.getVisibility() != View.VISIBLE;
+            gameControls.setVisibility(show ? View.VISIBLE : View.GONE);
+            gameControlsToggle.setText(show ? "GİZLE" : "KONTROL");
+        });
+        overlay.addView(gameControlsToggle, tglp);
+
+        // Sohbet / yazı çubuğu (üstte, başlangıçta gizli)
+        gameChatBar = new LinearLayout(this);
+        gameChatBar.setOrientation(LinearLayout.HORIZONTAL);
+        gameChatBar.setBackgroundColor(0xCC1C1B1A);
+        gameChatBar.setPadding(dp(6), dp(4), dp(6), dp(4));
+        gameChatInput = new EditText(this);
+        gameChatInput.setHint("Sohbete yaz veya /komut");
+        gameChatInput.setHintTextColor(C_MUTED);
+        gameChatInput.setTextColor(C_TEXT);
+        gameChatInput.setTextSize(13);
+        gameChatInput.setSingleLine(true);
+        gameChatInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        gameChatInput.setBackground(box(C_INPUT, 3, C_BORDER));
+        gameChatInput.setPadding(dp(8), dp(6), dp(8), dp(6));
+        gameChatBar.addView(gameChatInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView send = gameTextButton("GÖNDER");
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(82), ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(dp(6), 0, 0, 0);
+        send.setOnClickListener(v -> sendGameChat());
+        gameChatBar.addView(send, slp);
+        TextView closeChat = gameTextButton("KAPAT");
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(6), 0, 0, 0);
+        closeChat.setOnClickListener(v -> hideGameChat());
+        gameChatBar.addView(closeChat, clp);
+        FrameLayout.LayoutParams cblp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cblp.gravity = Gravity.TOP;
+        cblp.setMargins(dp(6), dp(42), dp(6), 0);
+        gameChatBar.setVisibility(View.GONE);
+        overlay.addView(gameChatBar, cblp);
+
+        // Ekran kontrolleri
+        gameControls = new LinearLayout(this);
+        gameControls.setOrientation(LinearLayout.HORIZONTAL);
+        FrameLayout.LayoutParams gclp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gclp.gravity = Gravity.BOTTOM;
+        gclp.setMargins(dp(8), 0, dp(8), dp(10));
+        overlay.addView(gameControls, gclp);
+
+        // Sol küme: W / A S D / SHIFT SPACE E
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout rowW = new LinearLayout(this);
+        rowW.setOrientation(LinearLayout.HORIZONTAL);
+        rowW.addView(gameKeyPad("W", 87), keyLp(dp(50), 0));
+        left.addView(rowW);
+        LinearLayout rowAsd = new LinearLayout(this);
+        rowAsd.setOrientation(LinearLayout.HORIZONTAL);
+        rowAsd.addView(gameKeyPad("A", 65), keyLp(dp(50), 0));
+        rowAsd.addView(gameKeyPad("S", 83), keyLp(dp(50), dp(6)));
+        rowAsd.addView(gameKeyPad("D", 68), keyLp(dp(50), dp(6)));
+        left.addView(rowAsd);
+        LinearLayout rowSh = new LinearLayout(this);
+        rowSh.setOrientation(LinearLayout.HORIZONTAL);
+        rowSh.addView(gameKeyPad("SHIFT", 340), keyLp(dp(74), 0));
+        rowSh.addView(gameKeyPad("SPACE", 32), keyLp(dp(92), dp(6)));
+        rowSh.addView(gameKeyPad("E", 69), keyLp(dp(50), dp(6)));
+        left.addView(rowSh);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gameControls.addView(left, llp);
+
+        // Sağ küme: ESC TAB / YAZ Q
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout rowTop = new LinearLayout(this);
+        rowTop.setOrientation(LinearLayout.HORIZONTAL);
+        rowTop.addView(gameKeyPad("ESC", 256), keyLp(dp(58), 0));
+        rowTop.addView(gameKeyPad("TAB", 258), keyLp(dp(58), dp(6)));
+        right.addView(rowTop);
+        LinearLayout rowMid = new LinearLayout(this);
+        rowMid.setOrientation(LinearLayout.HORIZONTAL);
+        TextView chatBtn = gameTextButton("YAZ");
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(dp(64), dp(44));
+        chatBtn.setOnClickListener(v -> showGameChat());
+        rowMid.addView(chatBtn, chatLp);
+        rowMid.addView(gameKeyPad("Q", 81), keyLp(dp(52), dp(6)));
+        right.addView(rowMid);
+        LinearLayout rowChat = new LinearLayout(this);
+        rowChat.setOrientation(LinearLayout.HORIZONTAL);
+        rowChat.addView(gameKeyPad("⇧", 344), keyLp(dp(56), 0));
+        right.addView(rowChat);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gameControls.addView(right, rlp);
+
+        layer.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        layer.setOnClickListener(v -> {
+        });
+        return layer;
+    }
+
+    private LinearLayout.LayoutParams keyLp(int widthPx, int marginLeftPx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(widthPx, dp(44));
+        lp.setMargins(marginLeftPx, dp(3), 0, dp(3));
+        return lp;
+    }
+
+    private TextView gameTextButton(String label) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(0xFFFFFFFF);
+        tv.setTextSize(11);
+        tv.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(box(0x88232220, 4, 0xFF000000));
+        tv.setPadding(dp(6), dp(6), dp(6), dp(6));
+        tv.setClickable(true);
+        tv.setFocusable(false);
+        return tv;
+    }
+
+    /** Basılı tutulabilen GLFW tuş düğmesi (dokunma = tuş aşağı, bırakma = tuş yukarı). */
+    private View gameKeyPad(String label, final int keyCode) {
+        final TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(0xFFFFFFFF);
+        tv.setTextSize(12);
+        tv.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(box(0x99232220, 4, 0xFF000000));
+        tv.setFocusable(false);
+        tv.setClickable(true);
+        tv.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    CallbackBridge.setModifiers(keyCode, true);
+                    CallbackBridge.sendKeyPress(keyCode, 0, CallbackBridge.getCurrentMods(), true);
+                    tv.setBackground(box(C_GREEN, 4, 0xFF000000));
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    CallbackBridge.sendKeyPress(keyCode, 0, CallbackBridge.getCurrentMods(), false);
+                    CallbackBridge.setModifiers(keyCode, false);
+                    tv.setBackground(box(0x99232220, 4, 0xFF000000));
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        return tv;
+    }
+
+    private boolean handleGameTouch(MotionEvent ev) {
+        if (!gameSurfaceReady) return true;
+        int action = ev.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN: {
+                touchStartX = ev.getX();
+                touchStartY = ev.getY();
+                touchMoved = false;
+                touchDownAt = System.currentTimeMillis();
+                CallbackBridge.sendCursorPos(ev.getX(), ev.getY());
+                gameSurface.removeCallbacks(longPressRunnable);
+                gameSurface.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout());
+                return true;
+            }
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                int idx = ev.getActionIndex();
+                if (idx > 0 && !touchRightHeld) {
+                    touchRightHeld = true;
+                    CallbackBridge.sendCursorPos(ev.getX(idx), ev.getY(idx));
+                    CallbackBridge.sendMouseButton(1, true);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_POINTER_UP: {
+                int idx = ev.getActionIndex();
+                if (idx > 0 && touchRightHeld) {
+                    touchRightHeld = false;
+                    CallbackBridge.sendMouseButton(1, false);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                int idx = ev.findPointerIndex(ev.getPointerId(0));
+                if (idx < 0) idx = 0;
+                float x = ev.getX(idx);
+                float y = ev.getY(idx);
+                float dx = x - touchStartX;
+                float dy = y - touchStartY;
+                int slop = dp(10);
+                if (!touchMoved && dx * dx + dy * dy > (float) slop * slop) {
+                    touchMoved = true;
+                    gameSurface.removeCallbacks(longPressRunnable);
+                }
+                if (!touchLeftHeld) CallbackBridge.sendCursorPos(x, y);
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                gameSurface.removeCallbacks(longPressRunnable);
+                if (touchRightHeld) {
+                    touchRightHeld = false;
+                    CallbackBridge.sendMouseButton(1, false);
+                }
+                if (touchLeftHeld) {
+                    touchLeftHeld = false;
+                    CallbackBridge.sendMouseButton(0, false);
+                } else if (!touchMoved) {
+                    // Kısa dokunuş = sol tık
+                    CallbackBridge.sendMouseButton(0, true);
+                    gameSurface.postDelayed(() -> {
+                        if (!touchLeftHeld) CallbackBridge.sendMouseButton(0, false);
+                    }, 45);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                gameSurface.removeCallbacks(longPressRunnable);
+                if (touchLeftHeld) {
+                    touchLeftHeld = false;
+                    CallbackBridge.sendMouseButton(0, false);
+                }
+                if (touchRightHeld) {
+                    touchRightHeld = false;
+                    CallbackBridge.sendMouseButton(1, false);
+                }
+                return true;
+            }
+            default:
+                return true;
+        }
+    }
+
+    private void showGameChat() {
+        gameChatBar.setVisibility(View.VISIBLE);
+        gameChatInput.setText("");
+        gameChatInput.requestFocus();
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(gameChatInput, InputMethodManager.SHOW_IMPLICIT);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void hideGameChat() {
+        gameChatBar.setVisibility(View.GONE);
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(gameChatInput.getWindowToken(), 0);
+        } catch (Throwable ignored) {
+        }
+        gameSurface.requestFocus();
+    }
+
+    private void sendGameChat() {
+        String msg = gameChatInput.getText() == null ? "" : gameChatInput.getText().toString();
+        hideGameChat();
+        if (msg.isEmpty()) return;
+        final Handler main = new Handler(Looper.getMainLooper());
+        // T = sohbeti aç (vanilla varsayılan tuş ataması), ardından karakterler ve Enter.
+        CallbackBridge.sendKeyPress(84, 't', 0, CallbackBridge.getCurrentMods(), true);
+        CallbackBridge.sendKeyPress(84, '\u0000', 0, CallbackBridge.getCurrentMods(), false);
+        main.postDelayed(() -> {
+            for (int i = 0; i < msg.length(); i++) {
+                char c = msg.charAt(i);
+                if (c != '\n' && c != '\r') CallbackBridge.sendChar(c, 0);
+            }
+            main.postDelayed(() -> {
+                CallbackBridge.sendKeyPress(257, CallbackBridge.getCurrentMods(), true);
+                CallbackBridge.sendKeyPress(257, CallbackBridge.getCurrentMods(), false);
+            }, 80);
+        }, 180);
+    }
+
+    /** Oyun katmanını gösterir; SurfaceView yüzeyi hazır olunca JVM başlatılır. */
+    private void enterGameLayer(VersionInfo vi) {
+        pendingVersion = vi;
+        gameLaunchPending = true;
+        gameLaunchStarted = false;
+        gameExited = false;
+        gameSurfaceReady = false;
+        gameChatBar.setVisibility(View.GONE);
+        gameControls.setVisibility(View.VISIBLE);
+        gameControlsToggle.setText("GİZLE");
+        if (gameStatusText != null) gameStatusText.setText("OYUN başlatılıyor…");
+        gameLayer.setVisibility(View.VISIBLE);
+        // Yatay oyun deneyimi (Activity configChanges ile yeniden oluşturulmaz).
+        try {
+            if (!landscapeForced) {
+                landscapeForced = true;
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (gameSurfaceReady && !gameLaunchStarted) startGameJvm();
+    }
+
+    private void startGameJvm() {
+        if (gameLaunchStarted || pendingVersion == null) return;
+        if (GameLauncher.sJvmStarted) {
+            showGameExitUi(-1, "Bu uygulama oturumunda JVM zaten bir kez başlatıldı. Yeniden oynamak için uygulamayı kapatıp aç.", true);
+            return;
+        }
+        gameLaunchStarted = true;
+        final MainActivity activity = this;
+        final VersionInfo vi = pendingVersion;
+        Thread t = new Thread(() -> {
+            int exitCode = -999;
+            String error = null;
+            try {
+                GameLauncher.ProgressListener listener = (stage, percent) -> activity.runOnUiThread(() -> {
+                    if (gameStatusText != null) gameStatusText.setText(stage + (percent > 0 && percent < 100 ? " · %" + percent : ""));
+                });
+                exitCode = GameLauncher.launchVersion(activity, vi, listener);
+            } catch (Throwable e) {
+                error = e.getMessage() == null ? e.toString() : e.getMessage();
+                android.util.Log.e("EZLAUNCHER", "Oyun başlatma hatası", e);
+            }
+            final int code = exitCode;
+            final String err = error;
+            activity.runOnUiThread(() -> activity.showGameExitUi(code, err, false));
+        }, "ez-jvm");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void showGameExitUi(final int code, final String error, final boolean neverStarted) {
+        gameLaunchPending = false;
+        gameExited = true;
+        launching = false;
+        if (btnPlay != null) {
+            btnPlay.setEnabled(true);
+            btnPlay.setText("OYNA");
+        }
+        if (!neverStarted) {
+            try {
+                JREUtils.releaseBridgeWindow();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (gameLayer != null) gameLayer.setVisibility(View.GONE);
+        gameSurfaceReady = false;
+        if (landscapeForced) {
+            landscapeForced = false;
+            try {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (error != null) {
+            if (tvHomeLauncher != null) {
+                tvHomeLauncher.setText("Başlatılamadı: " + error);
+                tvHomeLauncher.setTextColor(C_DANGER);
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Oyun başlatılamadı")
+                    .setMessage(error + "\n\nİpucu: 1.13 ve üzeri bir sürüm seçtiğinden ve internet bağlantın olduğundan emin ol. Ayrıntılar: files/data/latestlog.txt")
+                    .setPositiveButton("Kapat", null)
+                    .show();
+        } else {
+            refreshLauncherStatus();
+            if (GameLauncher.sJvmStarted) {
+                if (btnPlay != null) tvHomeLauncher.setText("Oyun oturumu kapandı · yeniden oynamak için uygulamayı kapatıp aç");
+                tvHomeLauncher.setTextColor(C_MUTED);
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Oyun kapandı")
+                    .setMessage("Minecraft oturumu sona erdi (çıkış kodu " + code + ")."
+                            + (GameLauncher.sJvmStarted ? "\n\nAndroid'de bir süreçte JVM yalnızca bir kez başlatılabilir; tekrar oynamak için EZ LAUNCHER'ı kapatıp yeniden açman gerekiyor." : ""))
+                    .setPositiveButton("Tamam", null)
+                    .show();
+        }
     }
 
     private void showTab(int index) {
@@ -297,7 +794,7 @@ public class MainActivity extends Activity {
         badge.setPadding(dp(8), dp(4), dp(8), dp(4));
         head.addView(badge);
         col.addView(head);
-        TextView sub = text("Bağımsız mobil launcher kabuğu · hesap, sürüm, sunucu, mod ve site tek yerde.", 12, C_MUTED, false);
+        TextView sub = text("Kendi oyun motoru ve Java runtime'ı ile çalışır · hesap, sürüm, sunucu, mod tek yerde.", 12, C_MUTED, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.setMargins(0, dp(3), 0, dp(14));
         col.addView(sub, slp);
@@ -318,7 +815,7 @@ public class MainActivity extends Activity {
         accBtn.setOnClickListener(v -> showAccountDialog());
         accRow.addView(accBtn);
         acc.addView(accRow);
-        TextView accHint = text("Microsoft hesabı için harici Java launcher (PojavLauncher) içinden giriş yapılır.", 11, C_MUTED, false);
+        TextView accHint = text("Çevrimdışı hesap adı. Oyunu EZ LAUNCHER kendi içinde başlatır; başka bir launcher kurmanız gerekmez.", 11, C_MUTED, false);
         LinearLayout.LayoutParams ahlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ahlp.setMargins(0, dp(8), 0, 0);
         acc.addView(accHint, ahlp);
@@ -349,11 +846,11 @@ public class MainActivity extends Activity {
         btnPlay.setMinHeight(dp(56));
         btnPlay.setOnClickListener(v -> handlePlay());
         play.addView(btnPlay, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        tvHomeLauncher = text("Harici Java launcher kontrol ediliyor…", 12, C_TEXT, true);
+        tvHomeLauncher = text("Oyun motoru hazır · kendi içinde başlatır", 12, C_TEXT, true);
         LinearLayout.LayoutParams lplp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lplp.setMargins(0, dp(10), 0, 0);
         play.addView(tvHomeLauncher, lplp);
-        TextView playHint = text("EZ LAUNCHER oyun motorunu içermez. OYNA'ya bastığında hesap adın panoya kopyalanır ve telefondaki PojavLauncher / Fold Craft Launcher açılır; oyunu oradan başlatırsın.", 11, C_MUTED, false);
+        TextView playHint = text("OYNA: Seçili sürümün Minecraft istemcisini (oyun motoru) Mojang'ın resmî sunucularından indirir; gömülü Java 8/17/21, LWJGL3, GL4ES ve OpenAL runtime'ı ile telefonda uygulamanın kendi içinde başlatır. PojavLauncher / Fold Craft gibi başka bir launcher gerekmez.", 11, C_MUTED, false);
         LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         phlp.setMargins(0, dp(6), 0, 0);
         play.addView(playHint, phlp);
@@ -379,7 +876,7 @@ public class MainActivity extends Activity {
 
         // Bilgi kartı
         LinearLayout info = card("Hakkında");
-        info.addView(text("Sürüm " + APP_VERSION + " · Android 6.0+ · Bağımsız launcher kabuğu\n\n• Sürüm listesi Mojang'ın resmî manifestinden gelir.\n• Mod arama Modrinth API'sini kullanır.\n• Sunucu durumu mcsrvstat.us üzerinden sorgulanır.\n• Oyunu telefonda çalıştırmak için PojavLauncher veya Fold Craft Launcher gerekir.", 12, C_TEXT, false));
+        info.addView(text("Sürüm " + APP_VERSION + " · Android 6.0+ · Kendi uygulamamız + gömülü Java runtime\n\n• Minecraft Java istemcisi (oyun motoru) ilk açılışta Mojang'ın resmî sunucularından indirilir ve uygulamanın kendi içinde çalışır.\n• Java 8/17/21, LWJGL3, GL4ES, OpenAL ve JNI köprüleri uygulamayla birlikte gelir.\n• Desteklenen sürümler: 1.13 ve üzeri (LWJGL3). Eski LWJGL2 sürümleri desteklenmez.\n• Mod arama Modrinth API'sini kullanır.\n• Sunucu durumu mcsrvstat.us üzerinden sorgulanır.", 12, C_TEXT, false));
         LinearLayout linkRow = new LinearLayout(this);
         linkRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams lrlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -388,12 +885,12 @@ public class MainActivity extends Activity {
         gh.setTextSize(12);
         gh.setOnClickListener(v -> openUrl("https://github.com/omererenhamurcu55-ai/ez-launcher"));
         linkRow.addView(gh, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button pojav = button("PojavLauncher", false);
-        pojav.setTextSize(12);
+        Button siteBtn = button("krezvilo.com.tr", false);
+        siteBtn.setTextSize(12);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         plp.setMargins(dp(8), 0, 0, 0);
-        pojav.setOnClickListener(v -> openUrl("https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"));
-        linkRow.addView(pojav, plp);
+        siteBtn.setOnClickListener(v -> openUrl("https://krezvilo.com.tr/launcher/"));
+        linkRow.addView(siteBtn, plp);
         info.addView(linkRow, lrlp);
         col.addView(info);
 
@@ -422,24 +919,14 @@ public class MainActivity extends Activity {
 
     private void refreshLauncherStatus() {
         if (tvHomeLauncher == null) return;
-        String[] found = detectExternalLauncher();
-        if (found != null) {
-            tvHomeLauncher.setText(found[1] + " kurulu · OYNA ile açılır");
-            tvHomeLauncher.setTextColor(C_GREEN_LIGHT);
+        if (launching) return;
+        String version = prefs.getString("selected_version", "");
+        tvHomeLauncher.setTextColor(C_GREEN_LIGHT);
+        if (version.isEmpty()) {
+            tvHomeLauncher.setText("Oyun motoru hazır · sürüm seç, OYNA ile kendi içinde başlat");
         } else {
-            tvHomeLauncher.setText("Harici Java launcher bulunamadı · PojavLauncher veya Fold Craft Launcher kur");
-            tvHomeLauncher.setTextColor(C_DANGER);
+            tvHomeLauncher.setText("Oyun motoru hazır · " + version + " kendi içinde başlatılır");
         }
-    }
-
-    private String[] detectExternalLauncher() {
-        for (String[] entry : EXTERNAL_LAUNCHERS) {
-            try {
-                getPackageManager().getPackageInfo(entry[0], 0);
-                return new String[]{entry[0], entry[1], entry[2]};
-            } catch (Exception ignored) { /* kurulu değil */ }
-        }
-        return null;
     }
 
     private void showAccountDialog() {
@@ -450,7 +937,7 @@ public class MainActivity extends Activity {
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(16)});
         name.setText(prefs.getString("account_name", ""));
         box.addView(name);
-        TextView hint = text("Yalnızca harf, rakam ve alt çizgi. Microsoft hesabı için PojavLauncher içinden giriş yap.", 11, C_MUTED, false);
+        TextView hint = text("Yalnızca harf, rakam ve alt çizgi (3-16 karakter). Çevrimdışı hesap; oyun EZ LAUNCHER içinde bu adla başlatılır.", 11, C_MUTED, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.setMargins(0, dp(8), 0, 0);
         box.addView(hint, hlp);
@@ -467,64 +954,134 @@ public class MainActivity extends Activity {
                     updateHome();
                     Toast.makeText(this, "Hesap kaydedildi: " + value, Toast.LENGTH_SHORT).show();
                 })
-                .setNeutralButton("PojavLauncher", (d, w) -> openExternalOrDownload(0))
                 .setNegativeButton("İptal", null)
                 .show();
     }
 
     private void handlePlay() {
+        if (launching) {
+            Toast.makeText(this, "Oyun zaten başlatılıyor…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (GameLauncher.sJvmStarted) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Yeniden başlatma gerekli")
+                    .setMessage("Android'de bir süreçte JVM yalnızca bir kez başlatılabilir. Tekrar oynamak için EZ LAUNCHER'ı uygulama listesinden kapatıp yeniden aç.")
+                    .setPositiveButton("Tamam", null)
+                    .show();
+            return;
+        }
         String account = prefs.getString("account_name", "");
         if (account.isEmpty()) {
             showAccountDialog();
             return;
         }
-        String version = prefs.getString("selected_version", "");
-        copyText(account);
+        String selected = prefs.getString("selected_version", "");
+        if (isLikelyUnsupported(selected)) {
+            Toast.makeText(this, "Bu sürüm (" + selected + ") LWJGL 2 kullanıyor; Android'de 1.13 ve üzeri sürümler desteklenir.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        launching = true;
+        if (btnPlay != null) {
+            btnPlay.setEnabled(false);
+            btnPlay.setText("HAZIRLANIYOR…");
+        }
+        final MainActivity activity = this;
+        final String accountName = account;
+        if (tvHomeLauncher != null) {
+            tvHomeLauncher.setTextColor(C_GREEN_LIGHT);
+            tvHomeLauncher.setText("Hazırlanıyor…");
+        }
         Thread t = new Thread(() -> {
+            String errorMessage = null;
             try {
-                final String ver = (version == null || version.isEmpty() || version.equals("son sürüm")) ? latestVersionId() : version;
-                String filesDir = getFilesDir().getAbsolutePath() + "/data";
-                GameLauncher.init(this, filesDir);
-                GameLauncher.copyRuntimeComponents(this);
-                VersionInfo vi = GameLauncher.fetchVersion(ver);
-                GameLauncher.installVersion(this, vi, null);
-                GameLauncher.launchVersion(this, vi);
-            } catch (Throwable e) {
+                String ver = selected;
+                if (ver == null || ver.isEmpty() || ver.equals("son sürüm")) {
+                    ver = latestVersionId();
+                }
+                final String chosen = ver;
+                GameLauncher.ProgressListener listener = (stage, percent) -> runOnUiThread(() -> {
+                    if (tvHomeLauncher != null) tvHomeLauncher.setText(stage + (percent > 0 && percent < 100 ? " · %" + percent : ""));
+                });
                 runOnUiThread(() -> {
-                    new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Hata")
-                            .setMessage("Oyun başlatılamadı: " + e.getMessage())
+                    if (tvHomeLauncher != null) tvHomeLauncher.setText("Sürüm bilgileri alınıyor: " + chosen);
+                });
+                String filesDir = getFilesDir().getAbsolutePath() + "/data";
+                GameLauncher.init(activity.getApplicationContext(), filesDir, accountName);
+                runOnUiThread(() -> {
+                    if (tvHomeLauncher != null) tvHomeLauncher.setText("Runtime bileşenleri hazırlanıyor…");
+                });
+                GameLauncher.copyRuntimeComponents(activity);
+                VersionInfo vi = GameLauncher.fetchVersion(chosen);
+                GameLauncher.installVersion(activity, vi, listener);
+                runOnUiThread(() -> {
+                    if (tvHomeLauncher != null) {
+                        tvHomeLauncher.setText("Oyun başlatılıyor: " + chosen);
+                        tvHomeLauncher.setTextColor(C_GREEN_LIGHT);
+                    }
+                    enterGameLayer(vi);
+                });
+            } catch (Throwable e) {
+                errorMessage = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            if (errorMessage != null) {
+                final String err = errorMessage;
+                android.util.Log.e("EZLAUNCHER", "Oyun hazırlanamadı", new Throwable(err));
+                runOnUiThread(() -> {
+                    launching = false;
+                    if (btnPlay != null) {
+                        btnPlay.setEnabled(true);
+                        btnPlay.setText("OYNA");
+                    }
+                    if (tvHomeLauncher != null) {
+                        tvHomeLauncher.setText("Başlatılamadı: " + err);
+                        tvHomeLauncher.setTextColor(C_DANGER);
+                    }
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(activity)
+                            .setTitle("Oyun başlatılamadı")
+                            .setMessage(err + "\n\nİpucu: 1.13 ve üzeri bir sürüm seçtiğinden ve internet bağlantın olduğundan emin ol.")
                             .setPositiveButton("Kapat", null)
                             .show();
                 });
             }
-        });
+        }, "ez-game-prepare");
+        t.setDaemon(true);
         t.start();
     }
 
     private String latestVersionId() throws Exception {
         JSONObject manifest = GameLauncher.fetchVersionManifest();
+        JSONObject latest = manifest.optJSONObject("latest");
+        if (latest != null) {
+            String rel = latest.optString("release", "");
+            if (!rel.isEmpty()) return rel;
+        }
         JSONArray versions = manifest.getJSONArray("versions");
         if (versions.length() == 0) throw new Exception("Sürüm listesi boş");
-        return versions.getString(0);
+        return versions.getJSONObject(0).getString("id");
     }
 
-    private void launchExternal(String pkg) {
-        try {
-            Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (intent == null) throw new Exception("Açılabilir aktivite yok");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception err) {
-            Toast.makeText(this, "Launcher açılamadı: " + err.getMessage(), Toast.LENGTH_LONG).show();
-            refreshLauncherStatus();
+    /** 1.13+ (LWJGL3) sürümler desteklenir; 1.12.x ve öncesi / alpha-beta / eski snapshot desteklenmez. */
+    private static boolean isLikelyUnsupported(String id) {
+        if (id == null || id.isEmpty()) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^1\\.(\\d+)(?:[.\\-].*)?$").matcher(id);
+        if (m.matches()) {
+            try {
+                return Integer.parseInt(m.group(1)) < 13;
+            } catch (Exception ignored) {
+                return false;
+            }
         }
-    }
-
-    private void openExternalOrDownload(int launcherIndex) {
-        String[] found = detectExternalLauncher();
-        if (found != null) launchExternal(found[0]);
-        else openUrl(EXTERNAL_LAUNCHERS[launcherIndex][2]);
+        java.util.regex.Matcher snap = java.util.regex.Pattern.compile("^(\\d{2})w\\d{2}[a-z]$").matcher(id);
+        if (snap.matches()) {
+            try {
+                return Integer.parseInt(snap.group(1)) < 18;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        return true; // a1.x, b1.x, c0.x, inf-*, eski snapshot'lar
     }
 
     private void openUrl(String url) {
@@ -545,7 +1102,7 @@ public class MainActivity extends Activity {
     // ---------- Sürümler ----------
     private View buildVersionsView() {
         LinearLayout col = pageColumn();
-        addTitle(col, "Sürümler", "Mojang'ın resmî sürüm manifesti. Bir sürüme dokunarak seç; OYNA bunu harici launcher için hazırlar.");
+        addTitle(col, "Sürümler", "Mojang'ın resmî sürüm manifesti. Bir sürüme dokunarak seç; OYNA seçili sürümü indirip uygulamanın içinde başlatır. (Android'de 1.13+ desteklenir)");
 
         versionSearch = input("Sürüm ara (örn. 1.20.1, 1.21)", InputType.TYPE_CLASS_TEXT);
         versionSearch.addTextChangedListener(new TextWatcher() {
@@ -717,7 +1274,9 @@ public class MainActivity extends Activity {
                 String releaseTime = v.optString("releaseTime", "");
                 String date = releaseTime.length() >= 10 ? releaseTime.substring(0, 10) : "—";
                 boolean isLatest = id.equals(latestRelease) || id.equals(latestSnapshot);
-                TextView meta = text(date + (isSelected ? " · Seçili" : isLatest ? " · En son" : ""), 11, isSelected ? C_GREEN_LIGHT : C_MUTED, isSelected);
+                boolean unsupported = isLikelyUnsupported(versionId);
+                String metaText = date + (isSelected ? " · Seçili" : isLatest ? " · En son" : "") + (unsupported ? " · LWJGL2 (desteklenmez)" : "");
+                TextView meta = text(metaText, 11, isSelected ? C_GREEN_LIGHT : (unsupported ? C_DANGER : C_MUTED), isSelected);
                 left.addView(name);
                 left.addView(meta);
                 row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -732,7 +1291,7 @@ public class MainActivity extends Activity {
                     prefs.edit().putString("selected_version", versionId).putString("selected_version_type", versionType).apply();
                     renderVersions();
                     updateHome();
-                    Toast.makeText(this, "Sürüm seçildi: " + versionId, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, (isLikelyUnsupported(versionId) ? "Uyarı: " + versionId + " LWJGL2 kullanır, Android'de desteklenmez. 1.13+ seçin." : "Sürüm seçildi: " + versionId), Toast.LENGTH_LONG).show();
                 });
                 versionsList.addView(row);
                 shown += 1;
@@ -749,7 +1308,7 @@ public class MainActivity extends Activity {
     // ---------- Sunucular ----------
     private View buildServersView() {
         LinearLayout col = pageColumn();
-        addTitle(col, "Sunucular", "Türk ve popüler sunucular. IP'yi kopyala, harici launcher'da sunucu olarak ekle; durumu buradan sorgula.");
+        addTitle(col, "Sunucular", "Türk ve popüler sunucular. IP'yi kopyala veya durumu sorgula; oyunda Çok Oyunculu → Sunucu Ekle bölümüne yapıştır.");
 
         LinearLayout addCard = card("Sunucu Ekle");
         serverNameInput = input("Sunucu adı", InputType.TYPE_CLASS_TEXT);
@@ -1109,6 +1668,16 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (gameLayer != null && gameLayer.getVisibility() == View.VISIBLE) {
+            if (gameChatBar != null && gameChatBar.getVisibility() == View.VISIBLE) {
+                hideGameChat();
+                return;
+            }
+            // Oyun sırasında geri tuşu = ESC (oyun menüsü)
+            CallbackBridge.sendKeyPress(256, CallbackBridge.getCurrentMods(), true);
+            CallbackBridge.sendKeyPress(256, CallbackBridge.getCurrentMods(), false);
+            return;
+        }
         if (currentTab == 4 && webView != null && webView.canGoBack()) {
             webView.goBack();
             return;
@@ -1122,6 +1691,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (gameLayer != null && gameLayer.getVisibility() == View.VISIBLE && !GameLauncher.sJvmStarted) {
+            try {
+                JREUtils.releaseBridgeWindow();
+            } catch (Throwable ignored) {
+            }
+        }
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
