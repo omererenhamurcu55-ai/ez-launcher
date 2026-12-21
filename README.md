@@ -5,7 +5,7 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - Resmî site: **https://krezvilo.com.tr/**
 - Güncelleme manifesti: **https://krezvilo.com.tr/launcher/latest.json**
 - Güncel sürüm: **3.2.1**
-- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-3.0.0.apk**
+- Mobil (Android): **https://krezvilo.com.tr/launcher/download/EZLauncher-Mobile-4.0.0.apk**
 
 ## Özellikler
 
@@ -41,7 +41,7 @@ Minecraft **1.20**'yi (ve tüm sürümleri) gerçekten indiren, kuran ve başlat
 - **Anı Galerisi / Dünya Zaman Çizelgesi:** Ekran görüntülerini profiline ve sürüme göre kronolojik gör, anılara not/etiket ekle; küçük resimler arka planda önbelleğe alınır.
 - **Konsol Modu:** F10 ile tam ekran profil seçici; ok tuşları, Enter veya gamepad ile seç ve başlat.
 - **Oyun Sonu Raporu:** Süre, ortalama/en yüksek RAM, yeni ekran görüntüsü, `latest.log` hata/uyarı sayıları ve geçmiş oturumlar.
-- **EZ LAUNCHER Mobil (Android):** Minecraft: Java Edition'ı telefonun kendi içinde çalıştıran bağımsız launcher — Microsoft/çevrimdışı hesap, sürüm ve Java indirme, mod/mod paketi kurma, kontrol düzeni; harici launcher gerekmez. PojavLauncher `gladiolus` sürümü (GPLv3) üzerine EZ LAUNCHER adı, ikonu ve metinleriyle yeniden paketlenmiştir (`mobile-pojav/README.md`). Site ana sayfasında indirme düğmesi, QR kod, boyut ve SHA-256 yer alır.
+- **EZ LAUNCHER Mobil (Android):** Minecraft: Java Edition'ı telefonun kendi içinde çalıştırılan bağımsız launcher — Microsoft/çevrimdışı hesap, sürüm ve Java indirme, mod/mod pakete kurma, kontrol düzeni; harici launcher gerekmez. Uygulama, arayüz, hesap, sürüm/kütüphane/asset/JRE indirme, başlatma ve mod yönetimi kendi Java kodumuzla yazıldı; PojavLauncher'ın Java uygulama kodu ve arayüzü kullanılmaz. Native köprü kütüphaneleri ve JRE/LWJGL/GL4ES/OpenAL runtime bileşenleri açık kaynak bileşenler olarak gömülü. Site ana sayfasında indirme düğmesi, QR kod, boyut ve SHA-256 yer alır.
 
 ## Geliştirme
 
@@ -86,14 +86,15 @@ Yayınlama için Cloudflare Wrangler oturumu gerekir (`npx wrangler login`). Sit
 
 ## Mobil uygulama (Android)
 
-Güncel mobil sürüm **EZ LAUNCHER Mobil 3.0.0**'dur: PojavLauncher'ın resmî `gladiolus` (v3_openjdk, 2025-01-28) APK'sı üzerine uygulama adı (`EZ LAUNCHER Mobil` / `EZ LAUNCHER`), ikonu ve kullanıcıya görünen metinler yeniden markalanıp kendi imzamızla imzalanmıştır. Minecraft Java'yı **kendi içinde** indirir, Java çalışma zamanını kurar ve oyunu başlatır; PojavLauncher veya Fold Craft Launcher gibi harici bir uygulamaya ihtiyaç duymaz.
+Güncel mobil sürüm **EZ LAUNCHER Mobil 4.0.0**'dur: **kendi uygulamasımız + native runtime kütüphaneleri**. Uygulama adı `EZ LAUNCHER`, paket `com.krezvilo.ezlauncher`, kendi arayüzü ve kendi launcher mantığı (Mojang manifest/sürüm JSON çözümleme, client jar + library + asset indirme, JRE bileşen kurulumu, başlatma argümanları, hesap, mod yönetimi) kendi Java kodumuzla yazıldı. PojavLauncher'ın Java uygulama kodu ve arayüzü kullanılmaz; yalnızca native köprü kütüphaneleri (`libpojavexec`, `libpojavexec_awt`, `libexithook`, JVM/AWT köprü sınıfları) ve runtime bileşenleri (JRE paketleri, LWJGL3, GL4ES, OpenAL, caciocavallo, log4j güvenlik yamaları) altyapı olarak kullanılıyor.
 
-- Lisans: **GNU GPLv3** (türetilmiş çalışma). Kaynak: https://github.com/PojavLauncherTeam/PojavLauncher (etiket `gladiolus`). Lisans metni `mobile-pojav/LICENSE-GPLv3.txt`; değişiklikler ve yeniden üretme adımları `mobile-pojav/README.md` içindedir (`mobile-pojav/patch-strings.js`, `mobile-pojav/patch-icons.ps1`).
-- Paket: `net.kdt.pojavlaunch.debug` · Sürüm: `gladiolus-20250128-32ff194-v3_openjdk` (versionCode `9939868`) · minSdk 21 / targetSdk 34 · ABI: arm64-v8a, armeabi-v7a, x86, x86_64.
-- APK: `dist\EZLauncher-Mobile-3.0.0.apk` (151.042.058 bayt, SHA-256 `1419017a724c405bbf44217b51d88731aaf0666c30d09010436e6e6f6d82ad47`). R2'ye yüklemek için:
+- Kaynak: `mobile-v4/` (JNI sözleşme shim'leri `net.kdt.pojavlaunch.*`, `org.lwjgl.glfw.CallbackBridge`, `com.oracle.dalvik.VMLauncher` ile, `scripts/build-mobile-v4.js` ile derlenir).
+- Lisans: uygulama kodu bizim seçtiğimiz açık kaynak lisansıyla; bileşenler ayrı ayrı: OpenJDK (GPLv2+CE), LWJGL (BSD-3), GL4ES (MIT), OpenAL (LGPL), LTW (LGPL), caciocavallo (GPL-2), libpojavexec (LGPL-3) vb.
+- Paket: `com.krezvilo.ezlauncher` · Sürüm: `4.0.0` (versionCode `4000`) · minSdk 23 / targetSdk 34 · ABI: arm64-v8a, armeabi-v7a, x86, x86_64.
+- APK: `dist\EZLauncher-Mobile-4.0.0.apk` (169.426.642 bayt, SHA-256 `5354e6835a3f9b42a507776eb16b043f164da7679f455f958c43d9c08a7971ca`). R2'ye yüklemek için:
 
 ```powershell
-node node_modules\wrangler\bin\wrangler.js r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-3.0.0.apk --file dist\EZLauncher-Mobile-3.0.0.apk --remote --content-type application/vnd.android.package-archive
+node node_modules\wrangler\bin\wrangler.js r2 object put eren-zeka-launcher-releases/releases/EZLauncher-Mobile-4.0.0.apk --file dist\EZLauncher-Mobile-4.0.0.apk --remote --content-type application/vnd.android.package-archive
 ```
 
 Worker `/launcher/download/*` rotası `.exe` ve `.apk` dosyalarını doğru `Content-Type` ile sunar. APK'yı güncellediğinizde `site/public/index.html` içindeki SHA-256, boyut ve QR kodunu (`site/public/launcher/mobile-qr.png`) da yenileyin.

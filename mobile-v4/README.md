@@ -1,0 +1,64 @@
+# EZ LAUNCHER Mobil 4.0.0 — Kendi Uygulamamız + Native Runtime Kütüphaneleri
+
+Bu klasör, EZ LAUNCHER Android uygulamasının 4.0.0 sürümünün kaynağıdır.
+Uygulama kodu, arayüz, hesap yönetimi, sürüm/kütüphane/asset/JRE indirme, başlatma
+argümanları ve mod yönetimi tarafımızca sıfırdan yazılmıştır. PojavLauncher'ın Java
+uygulama kodu ve arayüzü kullanılmaz.
+
+## Yapı
+
+- `src/com/krezvilo/ezlauncher/` — uygulama: `MainActivity` (kendi arayüzü),
+  `GameLauncher` (Mojang manifest/JSON, client jar + library + asset indirme,
+  JRE kurulumu, başlatma), `VersionInfo`, `Net`.
+- `src/net/kdt/pojavlaunch/` — native köprü kütüphanelerinin (`libpojavexec.so`,
+  `libpojavexec_awt.so`, `libexithook.so`) JNI ile aradığı ince uyumluluk
+  sınıfları: `MainActivity` (openLink / querySystemClipboard / putClipboardData),
+  `Logger`, `ExitActivity`, `AWTInputBridge`, `CriticalNativeTest`,
+  `GrabListener`, `utils/JREUtils` (dlopen/chdir/setLdLibraryPath/setupBridgeWindow/
+  setupExitMethod/initializeHooks + JVM başlatma akışı).
+- `src/org/lwjgl/glfw/CallbackBridge.java` — Dalvik tarafı `CallbackBridge` shim'i
+  (native'ın kaydettiği `nativeSend*` metodları + `accessAndroidClipboard` /
+  `onGrabStateChanged` / `onDirectInputEnable`).
+- `src/com/oracle/dalvik/VMLauncher.java` — `launchJVM(String[])` native bildirimi.
+- `res/`, `AndroidManifest.xml` — paket `com.krezvilo.ezlauncher`, sürüm 4.0.0 (4000).
+- `libs/` — `commons-compress` (Apache-2.0) ve `xz` (Public Domain) jar'ları:
+  JRE `.tar.xz` paketlerini açmak için.
+- `keystore/ezlauncher-mobile.jks` — imza anahtarı (alias `ezlauncher`).
+
+## Derleme
+
+```powershell
+node scripts\build-mobile-v4.js
+```
+
+Çıktı: `dist\EZLauncher-Mobile-4.0.0.apk` (169.426.642 bayt,
+SHA-256 `5354e6835a3f9b42a507776eb16b043f164da7679f455f958c43d9c08a7971ca`).
+
+Gereksinimler: JDK 17 (`%USERPROFILE%\android-build\jdk\jdk-*`) ve Android SDK
+(`platforms;android-34`, `build-tools;34.0.0`). Derleme betiği; `aapt2`, `javac`,
+`d8`, `jar`, `zipalign`, `apksigner` araçlarını kullanır ve `android-build/pojav/decoded`
+altındaki runtime bileşenlerini (`assets/components/*`, `lib/<abi>/*.so`) APK'ya gömer.
+
+## Runtime bileşenleri ve lisanslar
+
+Uygulamanın kendi kodu dışında APK'ya gömülen açık kaynak bileşenler ve lisansları:
+
+| Bileşen | Lisans | Kaynak |
+| --- | --- | --- |
+| OpenJDK / JRE 8, 17, 21 paketleri | GPLv2 + Classpath Exception | https://openjdk.org/ |
+| LWJGL 3 (`lwjgl-glfw-classes.jar`, `liblwjgl*.so`) | BSD-3-Clause | https://www.lwjgl.org/ |
+| GL4ES (`libgl4es_114.so`) | MIT | https://github.com/ptitSeb/gl4es |
+| libltw (`libltw.so`) | LGPL | https://github.com/PojavLauncherTeam/ |
+| OpenAL Soft (`libopenal.so`) | LGPL-2.1 | https://openal-soft.org/ |
+| caciocavallo / caciocavallo17 | GPL-2.0 | https://github.com/caciocavallo |
+| libpojavexec / libpojavexec_awt / libexithook | LGPL-3.0 | https://github.com/PojavLauncherTeam/PojavLauncher |
+| libbytehook / liblinkerhook | MIT | https://github.com/bytedance/bhook |
+| FreeType (`libfreetype.so`) | FTL / GPLv2 | https://freetype.org/ |
+| Apache Commons Compress | Apache-2.0 | https://commons.apache.org/compress/ |
+| XZ for Java | Public Domain | https://tukaani.org/xz/java.html |
+
+JRE bileşenleri, LWJGL/GL4ES/OpenAL/LTW native kütüphaneleri ve JNI köprü
+kütüphaneleri, kullanıcının açık onayıyla ("kendi uygulamamız + native runtime
+kütüphaneleri") PojavLauncher APK'sının `assets/components` ve `lib/<abi>`
+klasörlerinden altyapı bileşeni olarak alınmıştır; kaynak kodları yukarıdaki
+projelerde açıktır. Bu kütüphanelerin lisans metinleri ilgili projelerde yer alır.
